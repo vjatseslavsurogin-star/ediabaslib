@@ -164,13 +164,11 @@ namespace BmwDeepObd
         {
             _content.RemoveAllViews();
             // Avoid measuring very large TextViews in a ScrollView. Full report stays available for PDF.
-            const int previewLimit=24000;
-            bool shortened=_report.Length>previewLimit;
-            int end=shortened?_report.LastIndexOf('\n',previewLimit):_report.Length;
-            if(end<=0)end=Math.Min(_report.Length,previewLimit);
+            int end=BavarianPresentationLimits.PreviewEnd(_report);
+            bool shortened=end<_report.Length;
             _content.AddView(BavarianUi.Text(this,_report.Substring(0,end),13));
             if(shortened)_content.AddView(BavarianUi.Text(this,T("Preview shortened; PDF contains the complete report.","Предпросмотр сокращён; PDF содержит полный отчёт."),13,true));
-            BavarianUi.Action(_content,T("Save PDF","Сохранить PDF"),(s,e)=>{var intent=new Intent(Intent.ActionCreateDocument);intent.AddCategory(Intent.CategoryOpenable);intent.SetType("application/pdf");intent.PutExtra(Intent.ExtraTitle,"Bavarian-report.pdf");StartActivityForResult(intent,725);},true);
+            BavarianUi.Action(_content,T("Save PDF","Сохранить PDF"),(s,e)=>{if(_loading)return;var intent=new Intent(Intent.ActionCreateDocument);intent.AddCategory(Intent.CategoryOpenable);intent.SetType("application/pdf");intent.PutExtra(Intent.ExtraTitle,"Bavarian-report.pdf");StartActivityForResult(intent,725);},true);
         }
         private async void ChooseReport()
         {
