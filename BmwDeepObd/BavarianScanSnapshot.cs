@@ -17,6 +17,7 @@ namespace BmwDeepObd
         {
             public string Module {get;set;}
             public string Variant {get;set;}
+            public string Identity {get;set;}
             public bool Read {get;set;}
             public bool? Comparable {get;set;}
             public string ReadAt {get;set;}
@@ -40,12 +41,17 @@ namespace BmwDeepObd
                 {
                     lines.Add(module+" · "+(x?.Read==true&&y?.Read!=true?T("No comparable later response","Поздний ответ отсутствует / не сопоставим"):T("Not comparable (coverage or variant)","Не сопоставимо (охват или вариант)")));continue;
                 }
+                if(!BavarianDiagnosticAccuracy.SameIdentity(x.Identity,y.Identity))
+                {
+                    lines.Add(module+" · "+T("Not comparable (IDENT changed or missing)","Не сопоставимо (IDENT изменён или отсутствует)"));continue;
+                }
                 var before=(x.Codes??Array.Empty<string>()).Where(c=>!string.IsNullOrWhiteSpace(c)).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var after=(y.Codes??Array.Empty<string>()).Where(c=>!string.IsNullOrWhiteSpace(c)).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 string Show(IEnumerable<string> codes)=>string.Join(", ",codes.OrderBy(c=>c,StringComparer.OrdinalIgnoreCase).DefaultIfEmpty("—"));
                 lines.Add(module+" · "+x.Variant);
                 if(x.ReadAt!=null||y.ReadAt!=null)lines.Add((x.ReadAt??"—")+" → "+(y.ReadAt??"—"));
-                lines.Add(T("  New records: ","  Новые записи: ")+Show(after.Except(before,StringComparer.OrdinalIgnoreCase)));
+                if(x.Comparable==true)lines.Add(T("  New records: ","  Новые записи: ")+Show(after.Except(before,StringComparer.OrdinalIgnoreCase)));
+                else lines.Add(T("  Earlier layout unverified: new records cannot be determined.","  Ранний формат не подтверждён: новые записи не определены."));
                 lines.Add(T("  Still recorded: ","  Сохранились: ")+Show(after.Intersect(before,StringComparer.OrdinalIgnoreCase)));
                 if(x.Comparable==true&&y.Comparable==true)
                     lines.Add(T("  Not seen in later recognized records: ","  Не обнаружены среди поздних записей: ")+Show(before.Except(after,StringComparer.OrdinalIgnoreCase)));
