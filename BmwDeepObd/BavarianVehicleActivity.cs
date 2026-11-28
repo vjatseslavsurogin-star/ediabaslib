@@ -167,7 +167,7 @@ namespace BmwDeepObd
                 _retryScan=AddButton(T("Retry unconfirmed groups","Повторить неподтверждённые группы"),async(s,e)=>{var unconfirmed=_faultPanel.UnconfirmedModules();var retry=(_lastScanTargets??Array.Empty<string>()).Where(g=>unconfirmed.Contains(BavarianScanCatalog.Module(g))).ToArray();if(retry.Length>0)await ScanFaultsAsync(retry);});_retryScan.Visibility=ViewStates.Gone;
                 _output=AddText("",14);
                 _faultPanel=new BavarianFaultPanel(this,_ru);
-                _body.AddView(_faultPanel);
+                if(!_serviceScreen)_body.AddView(_faultPanel);
                 _milText=AddText(T("MIL: not read","Check Engine: не считан"),16);
                 _milButton=AddButton(T("Read MIL · OBD Mode 01","Читать Check Engine · OBD Mode 01"),async(s,e)=>await ReadMilAsync());
                 _clearDde=AddButton(T("Clear DDE fault memory","Удалить ошибки DDE"),(s,e)=>ConfirmClear("d_motor.grp"));
@@ -179,6 +179,7 @@ namespace BmwDeepObd
                 _clearDde.Visibility=_clearEgs.Visibility=ViewStates.Gone;
                 _clearHint=AddText("",12);
                 _actions=AddButton(T("More actions  ···","Действия  ···"),(s,e)=>ShowFaultActions());
+                if(_serviceScreen){_faultPanel.Visibility=ViewStates.Gone;_body.AddView(_faultPanel);}
                 _poll=new Java.Lang.Runnable(()=>{if(!_visible)return;Refresh();_handler.PostDelayed(_poll,1000);});
                 Refresh();
                 if(requested=="history")_handler.Post(new Java.Lang.Runnable(ShowHistory));
@@ -432,6 +433,7 @@ namespace BmwDeepObd
             if(device==null||!Ready(manager,device)){Refresh();return;}
             string[] targets=retryTargets??_scopedGroups??(_fullScan?(_health?BavarianScanCatalog.AllGroups:BavarianScanCatalog.DiscoveryGroups):new[]{"d_motor.grp","d_egs.grp"});
             if(targets.Length==0){_output.Text=T("No groups selected.","Не выбраны группы.");return;}
+            if(_serviceScreen)_faultPanel.Visibility=ViewStates.Visible;
             string previousVin=_lastScanVin;
             var previousTargets=_lastScanTargets;
             bool mergedRetry=false;
@@ -449,7 +451,7 @@ namespace BmwDeepObd
             {
                 if(retryTargets!=null||!targets.Contains("d_cas.grp"))
                 {
-                    _output.Text=T("Checking current VIN and saved discovery profile…","Проверка VIN и сохранённой конфигурации…");
+                    _output.Text=T("Checking current VIN…","Проверка VIN…");
                     try
                     {
                         using var preflight=CancellationTokenSource.CreateLinkedTokenSource(token);preflight.CancelAfter(TimeSpan.FromSeconds(20));
@@ -457,7 +459,7 @@ namespace BmwDeepObd
                         ObserveVin(cas.Vin);
 
                     }
-                    catch(Exception ex){Log("SMART PROFILE UNAVAILABLE "+Describe(ex));}
+                    catch(Exception ex){Log("VIN PREFLIGHT UNAVAILABLE "+Describe(ex));}
                     if(token.IsCancellationRequested)incomplete=true;
 
                 }
