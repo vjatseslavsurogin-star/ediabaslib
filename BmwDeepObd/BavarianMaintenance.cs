@@ -47,6 +47,25 @@ namespace BmwDeepObd
             _poll=new Java.Lang.Runnable(()=>{if(!_visible)return;RefreshMaintenance();_handler.PostDelayed(_poll,1000);});
             RefreshMaintenance();
         }
+        private string IbsCounterLabel(string key)
+        {
+            string name=key.Replace("STAT_IBS_FEHLERZAEHLER_","").Replace("STAT_KTIBS_FEHLERZAEHLER_","").Replace("STAT_KTBS_FEHLERZAEHLER_","").Replace("_WERT","");
+            string label=name switch {
+                "BSD_PARITY"=>T("Communication: BSD parity","Связь: чётность BSD"),
+                "BSD_ERWEITERT"=>T("Communication: extended BSD","Связь: расширенный BSD"),
+                "BSD"=>T("Communication: BSD","Связь: BSD"),
+                "EBSD_CHECKSUMME"=>T("Communication: EBSD checksum","Связь: контрольная сумма EBSD"),
+                "WATCHDOG_RESET"=>T("Power: watchdog resets","Питание: сбросы Watchdog"),
+                "POWER_ON_RESET"=>T("Power: power-on resets","Питание: сбросы при включении"),
+                "DOWNLOAD_CHECKSUMME"=>T("Memory: download checksum","Память: контрольная сумма загрузки"),
+                "EEPROM_DIAGNOSE"=>T("Memory: EEPROM diagnosis","Память: диагностика EEPROM"),
+                "RAM_DIAGNOSE"=>T("Memory: RAM diagnosis","Память: диагностика RAM"),
+                "PROM_DIAGNOSE"=>T("Memory: PROM diagnosis","Память: диагностика PROM"),
+                "I2C_NAC_DIAGNOSE"=>T("Internal: I²C NAC","Внутренняя диагностика: I²C NAC"),
+                "I2C_BUS_COLLISION"=>T("Internal: I²C collisions","Внутренняя диагностика: коллизии I²C"),
+                _=>name.Replace("_"," ")};
+            return label+(key.StartsWith("STAT_KTIBS_")?" (KTIBS)":key.StartsWith("STAT_KTBS_")?" (KTBS)":"");
+        }
         private void RefreshMaintenance()
         {
             if(_state==null||IsFinishing||IsDestroyed)return;
@@ -260,7 +279,7 @@ namespace BmwDeepObd
                             var history=new[]{"LETZTER","ZWEITLETZTER","DRITTLETZTER","VIERTLETZTER","FUENFTLETZTER"};
                             lines.Add(T("Replacement history (ECU records):","История замен (записи ECU):"));
                             for(int i=0;i<history.Length;i++){string record=Format(pm1,"STAT_BATTERIETAUSCH_"+history[i]);lines.Add("  "+record);result.Cards.Add((T("Replacement record ","Запись замены ")+(i+1),record));}
-                            foreach(var row in pm1.Concat(pm2))foreach(var kv in row.Where(k=>(k.Key.StartsWith("STAT_IBS_FEHLERZAEHLER")||k.Key.StartsWith("STAT_KTIBS_FEHLERZAEHLER")||k.Key.StartsWith("STAT_KTBS_FEHLERZAEHLER"))&&k.Key.EndsWith("_WERT"))){lines.Add(kv.Key+": "+kv.Value);result.IbsCounters.Add((kv.Key.Replace("STAT_IBS_FEHLERZAEHLER_","").Replace("STAT_KTIBS_FEHLERZAEHLER_","").Replace("STAT_KTBS_FEHLERZAEHLER_","").Replace("_WERT","").Replace("_"," "),kv.Value));}
+                            foreach(var row in pm1.Concat(pm2))foreach(var kv in row.Where(k=>(k.Key.StartsWith("STAT_IBS_FEHLERZAEHLER")||k.Key.StartsWith("STAT_KTIBS_FEHLERZAEHLER")||k.Key.StartsWith("STAT_KTBS_FEHLERZAEHLER"))&&k.Key.EndsWith("_WERT"))){lines.Add(kv.Key+": "+kv.Value);result.IbsCounters.Add((IbsCounterLabel(kv.Key),kv.Value));}
                             if(!write)
                             {
                                 if(mode=="battery"&&!current.Bluetooth&&!result.Incomplete&&!token.IsCancellationRequested){try{if(Field(pm1,"STAT_BATTERIETAUSCH_LETZTER_WERT")!=null&&Number(pm2,"STAT_BATTERIE_KAPAZITAET","Ah")>0&&Number(voltage,"STAT_UBATT","V")>=12.0&&Number(voltage,"STAT_UBATT","V")<=15.0)result.Identity=id;}catch(IOException){lines.Add(T("Registration unavailable: unverified preconditions.","Регистрация недоступна: условия не подтверждены."));}}
