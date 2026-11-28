@@ -89,4 +89,6 @@ Check(BavarianPresentationLimits.NextLimit(int.MaxValue,int.MaxValue)==int.MaxVa
 Check(BavarianPresentationLimits.PreviewEnd("short")==5&&BavarianPresentationLimits.PreviewEnd("")==0,"small report intact");
 Check(BavarianPresentationLimits.PreviewEnd(new string('x',23000)+"\n"+new string('y',5000))==23000,"report preview uses line boundary");
 Check(BavarianPresentationLimits.PreviewEnd(new string('x',30000))==24000,"long single-line report bounded");
+Check(BavarianPresentationLimits.RecentConnectionEvents(Enumerable.Range(1,8).Select(i=>i.ToString())).SequenceEqual(new[]{"4","5","6","7","8"}),"connection log retains last five");
+Check(BavarianPresentationLimits.RecentConnectionEvents(new[]{"one",""," ","two"}).SequenceEqual(new[]{"one","two"}),"connection log excludes empty entries");
 Console.WriteLine($"{count} checks passed.");
