@@ -32,7 +32,7 @@ namespace BmwDeepObd
         }
         internal static DecodedOrder ParseDecoded(System.Collections.Generic.List<System.Collections.Generic.Dictionary<string,string>> rows)
         {
-            if(rows==null||rows.Count==0)return null;
+            if(rows==null||rows.Count==0||rows.Any(r=>r==null))return null;
             var values=rows.SelectMany(r=>r).GroupBy(k=>k.Key,StringComparer.Ordinal)
                 .ToDictionary(g=>g.Key,g=>g.Select(k=>k.Value).Distinct(StringComparer.Ordinal).ToArray(),StringComparer.Ordinal);
             string Field(string k)=>values.TryGetValue(k,out var v)&&v.Length==1?v[0]:null;
@@ -43,6 +43,9 @@ namespace BmwDeepObd
             if(options.Distinct(StringComparer.Ordinal).Count()!=count)return null;
             string standard=Field("STANDARD_FA"),series=Field("BR"),date=Field("C_DATE"),type=Field("C_TYP");
             if(string.IsNullOrWhiteSpace(standard)||standard.Length>2048||string.IsNullOrWhiteSpace(series)||string.IsNullOrWhiteSpace(type))return null;
+            // Cross-check whenever the standard FA is in our supported text format.
+            var parsed=ParseText(standard);
+            if(parsed!=null&&(parsed.Series!=series||parsed.Date!=date||parsed.Type!=type||!parsed.Options.ToHashSet(StringComparer.Ordinal).SetEquals(options)))return null;
             return new DecodedOrder{Series=series,Date=date,Type=type,Paint=Field("LACK"),Trim=Field("POLSTER"),StandardFa=standard,Options=options.OrderBy(x=>x,StringComparer.Ordinal).ToArray(),
                 OtherWords=values.Where(k=>Regex.IsMatch(k.Key,@"\A(?:HO_WORT|E_WORT|ZUSBAU)_[0-9]+\z",RegexOptions.CultureInvariant)&&k.Value.Length==1).Select(k=>k.Key+": "+k.Value[0]).ToArray()};
         }
