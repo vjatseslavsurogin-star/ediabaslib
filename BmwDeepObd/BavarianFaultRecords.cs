@@ -10,10 +10,19 @@ namespace BmwDeepObd
         internal static string Get(Dictionary<string,string> r,string k)=>r.TryGetValue(k,out var v)?v??"":"";
         internal static string Code(Dictionary<string,string> r)
         {
-            if(int.TryParse(Get(r,"F_ORT_NR"),NumberStyles.Integer,CultureInfo.InvariantCulture,out int n)&&n>0&&n<=0xFFFFFF)return n.ToString("X4");
             string raw=Get(r,"F_HEX_CODE").Trim();
+            string hex="";
             if(Get(r,"F_VERSION")=="2"&&raw.Length==6&&raw.All(Uri.IsHexDigit))raw=raw.Substring(0,4);
-            return raw.Length==4&&raw.All(Uri.IsHexDigit)&&raw!="0000"?raw.ToUpperInvariant():"";
+            if(raw.Length==4&&raw.All(Uri.IsHexDigit)&&raw!="0000")hex=raw.ToUpperInvariant();
+            if(Get(r,"F_ORT_NR")!="")
+            {
+                if(!int.TryParse(Get(r,"F_ORT_NR"),NumberStyles.Integer,CultureInfo.InvariantCulture,out int n)||n<=0||n>0xFFFFFF)return "";
+                string number=n.ToString("X4");
+                if(hex!=""&&hex!=number)return "";
+                if(Get(r,"F_VERSION")=="2"&&raw.Length>0&&hex=="")return "";
+                return number;
+            }
+            return hex;
         }
         internal static string State(Dictionary<string,string> r)
         {
@@ -45,7 +54,8 @@ namespace BmwDeepObd
         internal static bool Comparable(List<Dictionary<string,string>> rows,List<Dictionary<string,string>> records)
         {
             if(rows==null||records==null)return false;
-            if(records.Count>0)return records.All(r=>Code(r)!=""&&State(r)!="");
+            if(rows.Any(r=>r==null))return false;
+            if(records.Count>0)return records.All(r=>Code(r)!=""&&State(r)!="")&&records.GroupBy(Code,StringComparer.Ordinal).All(g=>g.Select(State).Distinct().Count()==1);
             // Do not assume a status-only response is an explicit empty fault memory.
             return false;
         }
