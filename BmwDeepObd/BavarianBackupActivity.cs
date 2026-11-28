@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Tasks;
 using System.Text.RegularExpressions;
 using Android.App;
 using Android.Content;
@@ -21,7 +22,7 @@ namespace BmwDeepObd
         private static readonly string[] BoolKeys={"compact","fullscreen","haptics","animations","metrics"};
         private static readonly string[] TextKeys={"appearance","favorites"};
         private static readonly Regex HistoryName=new Regex(@"\A[0-9]{8}-[0-9]{6}-[0-9]{3}-[0-9a-f]{8}\.(?:txt|scan\.json)\z",RegexOptions.CultureInvariant);
-        private bool _ru;
+        private bool _ru,_working;
         private TextView _state;
         private string T(string en,string ru)=>_ru?ru:en;
         private ISharedPreferences Pref(string name)=>GetSharedPreferences(name,FileCreationMode.Private);
@@ -50,6 +51,7 @@ namespace BmwDeepObd
         }
         private void Pick(bool restore)
         {
+            if(_working)return;
             var intent=new Intent(restore?Intent.ActionOpenDocument:Intent.ActionCreateDocument);
             intent.AddCategory(Intent.CategoryOpenable);intent.SetType("application/json");
             if(!restore)intent.PutExtra(Intent.ExtraTitle,"bavarian-backup.json");
@@ -103,9 +105,46 @@ namespace BmwDeepObd
                 }
             }
         }
-        private void Restore(Backup b)
+        private string Restore(Backup b)
         {
             Validate(b);
+            // Write new history pairs first. Existing files are never replaced.
+            Directory.CreateDirectory(History);
+            var created=new List<string>();
+            int added=0;
+            void WriteNew(string path,string content)
+            {
+                string temp=path+".restore-"+Guid.NewGuid().ToString("N");
+                try
+                {
+                    using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+                    {byte[] bytes=Encoding.UTF8.GetBytes(content);stream.Write(bytes,0,bytes.Length);stream.Flush(true);}
+                    File.Move(temp,path);created.Add(path);
+                }
+                finally{if(File.Exists(temp))File.Delete(temp);}
+            }
+            try
+            {
+                foreach(var p in b.History.Where(x=>x.Key.EndsWith(".txt",StringComparison.Ordinal)))
+                {
+                    var target=Path.Combine(History,p.Key);if(File.Exists(target))continue;
+                    var companion=Path.ChangeExtension(p.Key,".scan.json");
+                    string sidecar=Path.Combine(History,companion);
+                    if(File.Exists(sidecar))continue; // do not associate unrelated orphan data
+                    WriteNew(target,p.Value);
+                    if(b.History.TryGetValue(companion,out var json))
+                    {
+                        var snap=JsonSerializer.Deserialize<BavarianScanSnapshot>(json);snap.Imported=true;
+                        WriteNew(sidecar,JsonSerializer.Serialize(snap));
+                    }
+                    added++;
+                }
+            }
+            catch
+            {
+                foreach(var file in created)try{File.Delete(file);}catch(Exception){}
+                throw;
+            }
             var edit=Pref("bavarian_home").Edit();
             foreach(var k in BoolKeys)if(b.Flags.TryGetValue(k,out bool value))edit.PutBoolean(k,value);
             if(b.Settings.TryGetValue("appearance",out var theme)&&new[]{"system","dark","light"}.Contains(theme))edit.PutString("appearance",theme);
@@ -126,45 +165,34 @@ namespace BmwDeepObd
                     if(string.IsNullOrEmpty(Pref("bavarian_overview").GetString("vin","")))Pref("bavarian_overview").Edit().PutString("vin",b.Vin).Apply();
                 }
             }
-            Directory.CreateDirectory(History);
-            int added=0;
-            foreach(var p in b.History.Where(x=>x.Key.EndsWith(".txt",StringComparison.Ordinal)))
-            {
-                var target=Path.Combine(History,p.Key);if(File.Exists(target))continue;
-                File.WriteAllText(target,p.Value,Encoding.UTF8);added++;
-                var companion=Path.ChangeExtension(p.Key,".scan.json");
-                if(b.History.TryGetValue(companion,out var json)&&!File.Exists(Path.Combine(History,companion)))
-                {
-                    var snap=JsonSerializer.Deserialize<BavarianScanSnapshot>(json);snap.Imported=true;
-                    File.WriteAllText(Path.Combine(History,companion),JsonSerializer.Serialize(snap),Encoding.UTF8);
-                }
-            }
-            _state.Text=T("Settings restored. New reports: ","Настройки восстановлены. Новых отчётов: ")+added+"\n"+(restoredProfile?T("Historical profile restored; run discovery to confirm.","Исторический профиль восстановлен; выполните поиск для подтверждения."):T("No profile replaced.","Существующий профиль не заменён."))+"\n"+T("Existing reports kept. Reopen the app to apply language and appearance changes.","Существующие отчёты сохранены. Перезапустите приложение для применения языка и оформления.");
+            return T("Settings restored. New reports: ","Настройки восстановлены. Новых отчётов: ")+added+"\n"+(restoredProfile?T("Historical profile restored; run discovery to confirm.","Исторический профиль восстановлен; выполните поиск для подтверждения."):T("No profile replaced.","Существующий профиль не заменён."))+"\n"+T("Existing reports kept. Reopen the app to apply language and appearance changes.","Существующие отчёты сохранены. Перезапустите приложение для применения языка и оформления.");
         }
-        protected override void OnActivityResult(int requestCode,Result resultCode,Intent data)
+        protected override async void OnActivityResult(int requestCode,Result resultCode,Intent data)
         {
             base.OnActivityResult(requestCode,resultCode,data);
-            if(resultCode!=Result.Ok||data?.Data==null||(requestCode!=730&&requestCode!=731))return;
+            if(resultCode!=Result.Ok||data?.Data==null||(requestCode!=730&&requestCode!=731)||_working)return;
+            _working=true;var uri=data.Data;_state.Text=T("Processing backup…","Обработка резервной копии…");
             try
             {
                 if(requestCode==730)
                 {
-                    var bytes=JsonSerializer.SerializeToUtf8Bytes(Capture());if(bytes.Length>Limit)throw new IOException("Backup too large");
-                    using var output=ContentResolver.OpenOutputStream(data.Data,"wt");if(output==null)throw new IOException("Cannot open destination");output.Write(bytes,0,bytes.Length);
-                    _state.Text=T("Backup exported.","Копия экспортирована.");
+                    await Task.Run(()=>{var bytes=JsonSerializer.SerializeToUtf8Bytes(Capture());if(bytes.Length>Limit)throw new IOException("Backup too large");
+                    using var output=ContentResolver.OpenOutputStream(uri,"wt");if(output==null)throw new IOException("Cannot open destination");output.Write(bytes,0,bytes.Length);output.Flush();});
+                    if(!IsFinishing&&!IsDestroyed)_state.Text=T("Backup exported.","Копия экспортирована.");
                 }
                 else
                 {
-                    using var input=ContentResolver.OpenInputStream(data.Data);if(input==null)throw new IOException("Cannot open backup");
+                    var b=await Task.Run(()=>{using var input=ContentResolver.OpenInputStream(uri);if(input==null)throw new IOException("Cannot open backup");
                     using var memory=new MemoryStream();var buffer=new byte[8192];int n;
                     while((n=input.Read(buffer,0,buffer.Length))>0){if(memory.Length+n>Limit)throw new IOException("Backup too large");memory.Write(buffer,0,n);}
-                    var b=JsonSerializer.Deserialize<Backup>(memory.ToArray());Validate(b);
+                    var backup=JsonSerializer.Deserialize<Backup>(memory.ToArray());Validate(backup);return backup;});
+                    if(IsFinishing||IsDestroyed)return;_state.Text="";
                     new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Restore backup?","Восстановить копию?"))
                         .SetMessage(T("Replace supported settings and add missing history. Existing reports and profiles are not overwritten. Imported profile needs new discovery.","Заменить поддерживаемые настройки и добавить отсутствующую историю. Существующие отчёты и профили не заменяются. Импортированный профиль требует нового поиска."))
-                        .SetNegativeButton(T("Cancel","Отмена"),(d,a)=>{}).SetPositiveButton(T("Restore","Восстановить"),(d,a)=>{try{Restore(b);}catch(Exception ex){_state.Text=T("Restore incomplete: ","Восстановление не завершено: ")+ex.GetType().Name;}}).Show();
+                        .SetNegativeButton(T("Cancel","Отмена"),(d,a)=>{}).SetPositiveButton(T("Restore","Восстановить"),async(d,a)=>{if(_working)return;_working=true;_state.Text=T("Restoring…","Восстановление…");try{var message=await Task.Run(()=>Restore(b));if(!IsFinishing&&!IsDestroyed)_state.Text=message;}catch(Exception ex){if(!IsFinishing&&!IsDestroyed)_state.Text=T("Restore incomplete: ","Восстановление не завершено: ")+ex.GetType().Name;}finally{_working=false;}}).Show();
                 }
             }
-            catch(Exception ex){_state.Text=T("Backup operation failed: ","Ошибка резервной копии: ")+ex.GetType().Name;}
+            catch(Exception ex){if(!IsFinishing&&!IsDestroyed)_state.Text=T("Backup operation failed: ","Ошибка резервной копии: ")+ex.GetType().Name;}finally{_working=false;}
         }
     }
 }
