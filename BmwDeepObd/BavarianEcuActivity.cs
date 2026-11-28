@@ -46,7 +46,7 @@ namespace BmwDeepObd
             var scroll = new ScrollView(this) { FillViewport = true };
             scroll.SetFitsSystemWindows(true);scroll.SetBackgroundColor(BavarianUi.Bg);BavarianUi.ApplyWindow(this);
             _body = new LinearLayout(this) { Orientation = Orientation.Vertical };
-            _body.SetPadding(Dp(20), Dp(20), Dp(20), Dp(20));
+            _body.SetPadding(Dp(12), Dp(12), Dp(12), Dp(12));
             scroll.AddView(_body);
             SetContentView(scroll);
             AddText(T("ECU library · offline", "Библиотека ECU · офлайн"), 24);

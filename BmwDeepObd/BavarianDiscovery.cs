@@ -28,7 +28,7 @@ namespace BmwDeepObd
             _discovery=true;SupportActionBar?.Hide();
             BavarianUi.Shell(this,1,_ru,i=>{if(_busy){_output.Text=T("Stop discovery first.","Сначала остановите поиск.");return;}BavarianUi.NavigateHome(this,i);},out _body);
             AddText(T("Vehicle Discovery","Поиск оборудования"),26);
-            AddText(T("Read-only identification of 24 candidate groups. Groups can overlap; a failed response does not prove absence. Park safely, ignition on.","Идентификация 24 групп-кандидатов без записи. Группы могут пересекаться; отсутствие ответа не доказывает отсутствие блока. Стоянка, зажигание включено."),14);
+            AddText(T("Candidate groups · no reply does not prove absence.","Группы-кандидаты · нет ответа ≠ нет блока."),14);
             _state=AddText("",14);
             _discoveryStart=AddButton(T("Start discovery","Начать поиск"),async(s,e)=>await DiscoverAsync());BavarianUi.Style(_discoveryStart,true);
             _discoveryStop=AddButton(T("Stop discovery","Остановить поиск"),(s,e)=>_cancel?.Cancel());
@@ -166,8 +166,8 @@ namespace BmwDeepObd
                 if(!_showUnconfirmed&&!yes&&!unsupported&&owner!="expected"&&owner!="retrofit"&&!(profile?.GetBoolean("ever_"+group,false)??false))continue;
                 string status=yes?T("Responded","Ответил"):unsupported?T("Variant not supported","Вариант не поддерживается"):owner=="absent"?T("Owner: not installed; not confirmed by scan","По данным владельца отсутствует; поиском не подтверждено"):owner=="expected"?T("Expected; response not confirmed","Ожидается; ответ не подтверждён"):owner=="retrofit"?T("Owner: retrofit; response unconfirmed","Владелец: дооснащение; ответ не подтверждён"):T("Presence unconfirmed","Наличие не подтверждено");
                 if(yes&&owner=="absent")status+=T(" · conflicts with owner note"," · противоречит отметке владельца");
-                var card=new LinearLayout(this){Orientation=Orientation.Vertical};card.Background=BavarianUi.Shape(this,BavarianUi.Surface);card.SetPadding(Dp(12),Dp(10),Dp(12),Dp(10));
-                card.AddView(BavarianUi.Text(this,BavarianScanCatalog.Module(group),18,true));
+                var card=new LinearLayout(this){Orientation=Orientation.Vertical};card.Background=BavarianUi.Shape(this,BavarianUi.Surface);card.SetPadding(Dp(10),Dp(6),Dp(10),Dp(6));
+                card.AddView(BavarianUi.Text(this,BavarianScanCatalog.Module(group),15,true));
                 var state=BavarianUi.Text(this,status,13,true);state.SetTextColor(yes?BavarianUi.Green:unsupported||owner=="expected"||owner=="retrofit"?BavarianUi.Warning:BavarianUi.Muted);card.AddView(state);
                 card.AddView(BavarianUi.Text(this,r.Item2,12));
                 if(!yes&&(profile?.GetBoolean("ever_"+group,false)??false))card.AddView(BavarianUi.Text(this,T("Previously responded: ","Ранее отвечал: ")+profile.GetString("responded_at_"+group,"—"),12));
@@ -176,7 +176,7 @@ namespace BmwDeepObd
                     string label=owner=="absent"?T("Owner: not installed","Владелец: отсутствует"):owner=="expected"?T("Owner: expected","Владелец: установлен"):owner=="retrofit"?T("Owner: retrofitted","Владелец: дооснащение"):T("Owner: unknown","Владелец: неизвестно");
                     BavarianUi.Action(card,label,(s,e)=>{if(_busy)return;new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(BavarianScanCatalog.Module(group)).SetItems(new[]{T("Unknown","Неизвестно"),T("Installed / expected","Установлен / ожидается"),T("Not installed / removed","Не установлен / демонтирован"),T("Retrofitted / aftermarket","Дооснащение / нештатный") },(a,b)=>{profile.Edit().PutString("owner_"+group,new[]{"","expected","absent","retrofit"}[b.Which]).Apply();RenderDiscovery();}).Show();});
                 }
-                _discoveryCards.AddView(card,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(8)});
+                _discoveryCards.AddView(card,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(4)});
             }
             if(profile!=null)
             {

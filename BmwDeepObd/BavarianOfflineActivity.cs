@@ -32,8 +32,8 @@ namespace BmwDeepObd
         {
             BavarianUi.ApplyTheme(this);base.OnCreate(saved);SupportActionBar?.Hide();_ru=BavarianLanguage.IsRussian(this);_reports=Intent?.GetBooleanExtra("reports",false)??false;
             BavarianUi.Shell(this,_reports?1:2,_ru,i=>BavarianUi.NavigateHome(this,i),out _body);
-            _body.AddView(BavarianUi.Text(this,_reports?T("Reports & comparison","Отчёты и сравнение"):T("Log viewer","Просмотр логов"),28,true));
-            _body.AddView(BavarianUi.Text(this,_reports?T("Local saved reports. May contain identifiers. Export only to a trusted location.","Локальные отчёты. Могут содержать идентификаторы. Сохраняйте в доверенное место."):T("ECU CSV only. Compare the same variant, parameter and unit over elapsed time; driving conditions may differ.","Только ECU CSV. Сравнение одного варианта, параметра и единицы по времени; условия поездок могут отличаться."),13));
+            _body.AddView(BavarianUi.Text(this,_reports?T("Reports & comparison","Отчёты и сравнение"):T("Log viewer","Просмотр логов"),24,true));
+            _body.AddView(BavarianUi.Text(this,_reports?T("Local reports · may contain VIN.","Локальные отчёты · могут содержать VIN."):T("ECU CSV only. Compare the same variant, parameter and unit over elapsed time; driving conditions may differ.","Только ECU CSV. Сравнение одного варианта, параметра и единицы по времени; условия поездок могут отличаться."),13));
             if(_reports)
             {
                 BavarianUi.Action(_body,T("Choose report","Выбрать отчёт"),(s,e)=>ChooseReport(),true);

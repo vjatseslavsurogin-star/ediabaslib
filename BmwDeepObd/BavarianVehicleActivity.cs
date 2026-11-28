@@ -162,7 +162,7 @@ namespace BmwDeepObd
                 BavarianUi.Checkbox(_readDetails);_body.AddView(_readDetails);_readDetails.Visibility=ViewStates.Gone;
                 _scanAll=AddButton(_health?T("Start check","Начать проверку"):_scopedGroups!=null?T("Read faults","Прочитать ошибки"):_fullScan?T("Start diagnostics","Начать диагностику"):T("Read DDE + EGS","Прочитать DDE + EGS"),async(s,e)=>await ScanFaultsAsync());
                 BavarianUi.Style(_scanAll,true);
-                _cancelScan=AddButton(T("Stop request","Остановить запрос"),(s,e)=>_cancel?.Cancel());
+                _cancelScan=AddButton(T("Stop","Остановить"),(s,e)=>_cancel?.Cancel());
                 _retryScan=AddButton(T("Retry modules","Повторить блоки"),async(s,e)=>{var unconfirmed=_faultPanel.UnconfirmedModules();var retry=(_lastScanTargets??Array.Empty<string>()).Where(g=>unconfirmed.Contains(BavarianScanCatalog.Module(g))).ToArray();if(retry.Length>0)await ScanFaultsAsync(retry);});_retryScan.Visibility=ViewStates.Gone;
                 _output=AddText("",14);
                 _faultPanel=new BavarianFaultPanel(this,_ru);
@@ -177,7 +177,7 @@ namespace BmwDeepObd
                 _milText.Visibility=_milButton.Visibility=_serviceScreen?ViewStates.Visible:ViewStates.Gone;
                 _clearDde.Visibility=_clearEgs.Visibility=ViewStates.Gone;
                 _clearHint=AddText("",12);
-                _actions=AddButton(T("More actions  ···","Действия  ···"),(s,e)=>ShowFaultActions());
+                _actions=AddButton(T("More  ···","Ещё  ···"),(s,e)=>ShowFaultActions());
                 if(_serviceScreen){_faultPanel.Visibility=ViewStates.Gone;_body.AddView(_faultPanel);}
                 _poll=new Java.Lang.Runnable(()=>{if(!_visible)return;Refresh();_handler.PostDelayed(_poll,1000);});
                 Refresh();
@@ -499,7 +499,7 @@ namespace BmwDeepObd
                         SaveOverview(module,null,null);
                     }
                 }
-                if(_health&&retryTargets==null)
+                if(_health&&retryTargets==null&&!vinConflict)
                 {
                     foreach(var check in new[]{"battery_read","mileage","cbs","ima"})
                     {

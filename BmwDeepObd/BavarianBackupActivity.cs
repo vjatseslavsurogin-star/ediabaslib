@@ -43,8 +43,8 @@ namespace BmwDeepObd
         {
             BavarianUi.ApplyTheme(this);base.OnCreate(saved);SupportActionBar?.Hide();_ru=BavarianLanguage.IsRussian(this);
             BavarianUi.Shell(this,4,_ru,i=>BavarianUi.NavigateHome(this,i),out var body);
-            body.AddView(BavarianUi.Text(this,T("Backup & restore","Резервная копия"),26,true));
-            body.AddView(BavarianUi.Text(this,T("Local file: preferences, dashboard selections, latest VIN profile and diagnostic history. Does not include adapter credentials, ECU library or signing keys. May contain VIN and fault data.","Локальный файл: настройки, параметры панели, последний профиль VIN и история диагностики. Не содержит учётных данных адаптера, базы ECU и ключей подписи. Может содержать VIN и ошибки."),14));
+            body.AddView(BavarianUi.Text(this,T("Backup & restore","Резервная копия"),24,true));
+            body.AddView(BavarianUi.Text(this,T("Local backup · settings, vehicle profile and history. May contain VIN and faults; no ECU library or keys.","Локальная копия · настройки, профиль и история. Может содержать VIN и ошибки; без базы ECU и ключей."),14));
             BavarianUi.Action(body,T("Export backup","Экспортировать копию"),(s,e)=>Pick(false),true);
             BavarianUi.Action(body,T("Restore from backup","Восстановить из копии"),(s,e)=>Pick(true));
             _state=BavarianUi.Text(this,"",14);body.AddView(_state);

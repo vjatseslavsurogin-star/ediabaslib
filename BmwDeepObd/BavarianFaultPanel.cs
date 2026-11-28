@@ -180,12 +180,12 @@ namespace BmwDeepObd
             foreach(var m in _results)
             {
                 if(selected!=null&&m.Module!=selected)continue;
-                if(_moduleStatus.Checked)TextLine(_cards,m.Module+(m.Variant==null?"":" · "+m.Variant)+" · "+(m.Records!=null?T("Responded","Ответил"):""),14);
-                if(m.Error!=null){TextLine(_cards,m.Module+" · "+(m.NoResponse?T("No response","Нет ответа"):T("Communication error","Ошибка связи"))+(_moduleStatus.Checked?" · "+m.Error:""),13);continue;}
+                if(_moduleStatus.Checked&&m.Records!=null)TextLine(_cards,m.Module+(m.Variant==null?"":" · "+m.Variant)+" · "+T("Responded","Ответил"),14);
+                if(m.Error!=null){if(_moduleStatus.Checked)TextLine(_cards,m.Module+" · "+(m.NoResponse?T("No response","Нет ответа"):T("Communication error","Ошибка связи"))+(_moduleStatus.Checked?" · "+m.Error:""),13);continue;}
                 if(_moduleStatus.Checked&&!string.IsNullOrEmpty(m.Vin))TextLine(_cards,"VIN: "+m.Vin,15);
                 if(_moduleStatus.Checked&&!string.IsNullOrEmpty(m.ExtraNote))TextLine(_cards,m.ExtraNote,13);
                 if(m.Records.Count==0)
-                {TextLine(_cards,m.Module+" · "+T("No recognizable records; check raw report.","Распознанных записей нет; проверьте исходный отчёт."),13);continue;}
+                {if(_moduleStatus.Checked)TextLine(_cards,m.Module+" · "+T("No recognized records","Нет распознанных записей"),13);continue;}
                 var visible=m.Records.Where(f=>_filter.SelectedItemPosition switch {1=>State(f)=="35",2=>State(f)=="33"||State(f)=="35",3=>true,_=>State(f)!="32"})
                     .Where(f=>Matches(m,f))
                     .OrderBy(f=>State(f)=="35"?0:State(f)=="33"?1:2).ToList();
@@ -212,21 +212,24 @@ namespace BmwDeepObd
                     {
                     if(populated)return;populated=true;
                     string original=string.Join("\n",f.Select(k=>k.Key+": "+k.Value));
+                    if(!string.IsNullOrWhiteSpace(Get(f,"F_ORT_TEXT")))TextLine(expanded,T("ECU description: ","Описание ECU: ")+Get(f,"F_ORT_TEXT"),13);
                     if(!string.IsNullOrWhiteSpace(Get(f,"F_SYMPTOM_TEXT")))TextLine(expanded,T("Symptom: ","Симптом: ")+BavarianCompactPresentation.Translate(Get(f,"F_SYMPTOM_TEXT"),_ru),13);
                     TextLine(expanded,m.ReadAt??"",11);
                     if(Get(f,"F_VERSION")=="2"&&Get(f,"F_WARNUNG_NR")=="49")
                         TextLine(expanded,T("May request warning lamp; actual MIL not measured.","Возможен запрос лампы; фактическое состояние MIL не измерено."),13).SetTextColor(BavarianUi.Warning);
                     if(state=="")TextLine(expanded,BavarianCompactPresentation.Translate(Get(f,"F_VORHANDEN_TEXT"),_ru),13).SetTextColor(BavarianUi.Muted);
-                    if(int.TryParse(Get(f,"F_ORT_NR"),NumberStyles.Integer,CultureInfo.InvariantCulture,out int codeNum)&&m.Details!=null&&m.Details.TryGetValue(codeNum,out var more)&&more.Count==1)
+                    if(int.TryParse(Get(f,"F_ORT_NR"),NumberStyles.Integer,CultureInfo.InvariantCulture,out int codeNum)&&m.Details!=null&&m.Details.TryGetValue(codeNum,out var more)&&more.Count>0)
                     {
+                        if(more.Count==1){
                         var d=more[0];
                         if(!string.IsNullOrWhiteSpace(Get(d,"F_PCODE_STRING"))&&Get(d,"F_PCODE_STRING")!="--"&&Get(d,"F_PCODE_STRING")!="??")
                             TextLine(expanded,Get(d,"F_PCODE_STRING")+" · "+Get(d,"F_PCODE_TEXT"),14).SetTextColor(BavarianUi.White);
                         if(int.TryParse(Get(d,"F_HFK"),out int count)&&count>=0)
                             TextLine(expanded,T("Occurrence count: ","Счётчик возникновения: ")+count,14).SetTextColor(BavarianUi.White);
                         if(long.TryParse(Get(d,"F_UW_KM"),out long km)&&km>=0)
-                            TextLine(expanded,T("Stored mileage: ","Пробег в памяти: ")+km+" km",14).SetTextColor(BavarianUi.White);
-                        original+="\n\nFS_LESEN_DETAIL\n"+string.Join("\n",d.Select(k=>k.Key+": "+k.Value));
+                            TextLine(expanded,T("Stored mileage: ","Пробег в памяти: ")+BavarianCompactPresentation.Number(km.ToString(CultureInfo.InvariantCulture)+" km"),14).SetTextColor(BavarianUi.White);
+                        }
+                        original+="\n\nFS_LESEN_DETAIL\n"+string.Join("\n\n",more.Select(row=>string.Join("\n",row.Select(k=>k.Key+": "+k.Value))));
                     }
                     BavarianUi.Action(expanded,T("Raw data","Исходные данные"),(s,e)=>new AndroidX.AppCompat.App.AlertDialog.Builder(Context).SetTitle(m.Module+" · "+code)
                         .SetMessage(original).SetPositiveButton("OK",(d,a)=>{}).Show());
@@ -235,7 +238,7 @@ namespace BmwDeepObd
                 }
             }
             if(shown>rendered)BavarianUi.Action(_cards,T("Show more records","Показать ещё записи")+" ("+rendered+"/"+shown+")",(s,e)=>{_visibleLimit=BavarianPresentationLimits.NextLimit(_visibleLimit,shown);Render();});
-            if(shown==0)TextLine(_cards,_planned.Length==0?T("Start a scan to see fault records.","Начните сканирование для просмотра ошибок."):T("No matching recognized records. Check module coverage above; this does not prove a fault-free vehicle.","Нет распознанных записей по фильтру. Проверьте охват блоков выше; это не доказывает отсутствие неисправностей."),14);
+            if(shown==0)TextLine(_cards,_planned.Length==0?T("No scan yet","Нет результатов"):T("No matching records","Нет записей по фильтру"),14);
         }
     }
 }
