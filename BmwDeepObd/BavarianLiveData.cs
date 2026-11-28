@@ -346,7 +346,7 @@ namespace BmwDeepObd
                 if(_gauges.TryGetValue(s.Job,out var gauge))gauge.SetValue(s.Value);
                 string unit=s.Unit=="deg C"||s.Unit=="Grad C"?"°C":s.Unit=="hPa"?"mbar":s.Unit;
                 string fmt=s.Job=="STATUS_MOTORDREHZAHL"||s.Job=="STATUS_ISTGANG"?"0":s.Job=="STATUS_UBATT"?"0.00":"0.0";
-                string next=string.IsNullOrWhiteSpace(s.StateText)?s.Value.ToString(fmt,CultureInfo.InvariantCulture):s.Value.ToString("0",CultureInfo.InvariantCulture);if(value.Text!=next)value.Text=next;
+                string next=string.IsNullOrWhiteSpace(s.StateText)?s.Value.ToString(fmt,CultureInfo.InvariantCulture):s.StateText.Trim(); if(s.Job=="STATUS_ISTGANG"&&next.StartsWith("GANG ",StringComparison.OrdinalIgnoreCase))next=next.Substring(5).Trim();if(value.Text!=next)value.Text=next;
                 if(_units.TryGetValue(s.Job,out var unitView)){string detail=string.IsNullOrWhiteSpace(s.StateText)?unit:s.StateText;if(unitView.Text!=detail)unitView.Text=detail;}
             }
             if(_slip!=null&&_slip.Visibility==ViewStates.Visible)
