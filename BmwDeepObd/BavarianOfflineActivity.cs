@@ -201,22 +201,95 @@ namespace BmwDeepObd
                 await Task.Run(()=>{
                 using var output=ContentResolver.OpenOutputStream(uri,"wt");
                 if(output==null)throw new IOException("Unable to open destination");
-                using var pdf=new PdfDocument();using var paint=new Paint(PaintFlags.AntiAlias);paint.Color=Color.Black;paint.TextSize=10;
-                var wrapped=new List<string>();
-                foreach(string line in report.Replace("\r","").Split('\n'))
+                using var pdf=new PdfDocument();
+                using var paint=new Paint(PaintFlags.AntiAlias);
+                using var normal=Typeface.Create("sans-serif",TypefaceStyle.Normal);
+                using var medium=Typeface.Create("sans-serif-medium",TypefaceStyle.Normal);
+                var ink=Color.ParseColor("#202228");
+                var muted=Color.ParseColor("#586578");
+                var amber=Color.ParseColor("#FF781F");
+                var dark=Color.ParseColor("#17191D");
+                var pale=Color.ParseColor("#FFF0E5");
+                var rule=Color.ParseColor("#E2E5E9");
+                const float left=38,right=557,bottom=780;
+                int pageNumber=0;
+                PdfDocument.Page page=null;
+                float y=0;
+                string Local(string en,string russian)=>ru?russian:en;
+                void Fill(Canvas c,float l,float t,float r,float b,Color color)
                 {
-                    if(line.Length==0){wrapped.Add("");continue;}
-                    var rest=line;
-                    while(rest.Length>0){int n=Math.Min(95,rest.Length);while(n>1&&paint.MeasureText(rest.Substring(0,n))>515)n--;wrapped.Add(rest.Substring(0,n));rest=rest.Substring(n);}
+                    paint.Color=color;paint.SetStyle(Paint.Style.Fill);c.DrawRect(l,t,r,b,paint);
                 }
-                int page=0;
-                foreach(var chunk in wrapped.Chunk(49))
+                void Font(float size,Color color,bool bold=false)
                 {
-                    page++;var info=new PdfDocument.PageInfo.Builder(595,842,page).Create();var p=pdf.StartPage(info);
-                    paint.TextSize=18;p.Canvas.DrawText("BAVARIAN  /  DIAGNOSTICS",40,42,paint);paint.TextSize=10;float y=76;
-                    foreach(var line in chunk){p.Canvas.DrawText(line,40,y,paint);y+=14;}
-                    p.Canvas.DrawText((ru?"Страница ":"Page ")+page,40,810,paint);pdf.FinishPage(p);
+                    paint.Color=color;paint.TextSize=size;paint.SetTypeface(bold?medium:normal);paint.SetStyle(Paint.Style.Fill);
                 }
+                void FinishPage()
+                {
+                    if(page==null)return;
+                    var c=page.Canvas;Fill(c,left,796,right,797,rule);
+                    Font(9,muted);c.DrawText("BAVARIAN  /  DIAGNOSTICS",left,814,paint);
+                    string number=Local("Page ","Страница ")+pageNumber.ToString(CultureInfo.InvariantCulture);
+                    c.DrawText(number,right-paint.MeasureText(number),814,paint);
+                    pdf.FinishPage(page);page=null;
+                }
+                void StartPage()
+                {
+                    FinishPage();
+                    page=pdf.StartPage(new PdfDocument.PageInfo.Builder(595,842,++pageNumber).Create());
+                    var c=page.Canvas;c.DrawColor(Color.White);
+                    Fill(c,0,0,595,76,dark);Fill(c,0,76,595,80,amber);
+                    Font(19,amber,true);c.DrawText("BAVARIAN",left,31,paint);
+                    Font(11,Color.White);c.DrawText(Local("DIAGNOSTIC REPORT","ДИАГНОСТИЧЕСКИЙ ОТЧЁТ"),left,51,paint);
+                    Font(9,muted);c.DrawText(Local("Saved ECU data • not a repair certificate","Сохранённые данные ECU • не заключение о ремонте"),left,99,paint);
+                    y=118;
+                }
+                var modules=BavarianScanCatalog.DiscoveryGroups.Select(BavarianScanCatalog.Module).ToHashSet(StringComparer.Ordinal);
+                bool IsModule(string line)
+                {
+                    int sep=line.IndexOf(" · ",StringComparison.Ordinal);
+                    if(sep<=0||!modules.Contains(line.Substring(0,sep)))return false;
+                    string detail=line.Substring(sep+3).Trim();
+                    return detail.EndsWith(".prg",StringComparison.OrdinalIgnoreCase)||detail==""||detail=="not read";
+                }
+                bool IsField(string line)=>new[]{"VIN: ","Groups read: ","Групп прочитано: ","Recognized fault records: ","Распознанные записи: ","Read at: "}.Any(p=>line.StartsWith(p,StringComparison.Ordinal));
+                StartPage();
+                foreach(string source in report.Replace("\r","").Split('\n'))
+                {
+                    if(source.Length==0){if(y+7<=bottom)y+=7;continue;}
+                    bool heading=IsModule(source);
+                    bool field=IsField(source);
+                    float size=heading?11.5f:10f;
+                    var color=heading?ink:field?dark:ink;
+                    int offset=0;bool first=true;
+                    while(offset<source.Length)
+                    {
+                        Font(size,color,heading||field);
+                        float available=right-left-(heading?16:0);
+                        int n=Math.Min(95,source.Length-offset);
+                        while(n>1&&paint.MeasureText(source.Substring(offset,n))>available)n--;
+                        if(offset+n<source.Length&&char.IsHighSurrogate(source[offset+n-1]))n--;
+                        if(n<=0)n=Math.Min(2,source.Length-offset);
+                        // Preserve all source characters, including leading and trailing spaces.
+                        string part=source.Substring(offset,n);
+                        float height=heading?24:15;
+                        if(y+height+(heading&&first?15:0)>bottom)
+                        {
+                            StartPage();
+                            Font(size,color,heading||field);
+                        }
+                        if(heading)
+                        {
+                            Fill(page.Canvas,left,y,right,y+height,pale);
+                            Fill(page.Canvas,left,y,left+3,y+height,amber);
+                            Font(size,color,true);
+                        }
+                        page.Canvas.DrawText(part,left+(heading?8:0),y+(heading?16:11),paint);
+                        y+=height;offset+=n;first=false;
+                    }
+                    if(heading)y+=4;
+                }
+                FinishPage();
                 pdf.WriteTo(output);output.Flush();
                 });
                 if(!IsFinishing&&!IsDestroyed)_state.Text=T("PDF saved.","PDF сохранён.");
