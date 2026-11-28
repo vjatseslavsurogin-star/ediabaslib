@@ -115,6 +115,7 @@ namespace BmwDeepObd
             public string Text,Identity;public bool Incomplete;
             public double? Soc;
             public string BatteryIbsPart;
+            public readonly List<(string Label,string Value)> BatteryDetails=new List<(string,string)>();
             public readonly List<(string Label,string Value)> IbsCounters=new List<(string,string)>();
             public readonly List<(string Label,string Value)> Cards=new List<(string,string)>();
         }
@@ -153,6 +154,11 @@ namespace BmwDeepObd
                     foreach(var item in items)panel.AddView(BavarianUi.Text(this,item.Label+" · "+BavarianCompactPresentation.Number(item.Value),14),new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(4)});
                     _maintenanceCards.AddView(panel);
                 }
+                var chargeLabels=new[]{T("Calculated charge","Расчётный заряд"),T("Startability threshold","Граница пуска")};
+                var chargeRow=new LinearLayout(this){Orientation=Orientation.Horizontal};
+                foreach(var label in chargeLabels)chargeRow.AddView(Tile(label,result.BatteryDetails.FirstOrDefault(x=>x.Label==label).Value??"—"),new LinearLayout.LayoutParams(0,-2,1){RightMargin=Dp(4)});
+                _maintenanceCards.AddView(chargeRow,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(4)});
+                Expand(T("Battery details · ECU","Дополнительно · данные ECU"),result.BatteryDetails);
                 Expand(T("Replacement history","История замен"),result.Cards.Skip(6));
                 Expand(T("IBS","IBS"),result.Cards.Skip(4).Take(2).Concat(new[]{(T("IBS part number","Номер IBS"),result.BatteryIbsPart??"—")}).Concat(result.IbsCounters));
                 
@@ -262,6 +268,22 @@ namespace BmwDeepObd
                             lines.Add(T("Capacity: ","Ёмкость: ")+Format(pm2,"STAT_BATTERIE_KAPAZITAET"));
                             lines.Add("SOC: "+Format(pm2,"STAT_LADUNGSZUSTAND_AKTUELL"));
                             lines.Add(T("STAT_SOH (raw; interpretation unverified): ","STAT_SOH (исходное; интерпретация не подтверждена): ")+Format(pm2,"STAT_SOH"));
+                            void BatteryDetail(string label,string field,string unit,double min,double max)
+                            {
+                                result.BatteryDetails.Add((label,BavarianDdeReadQuality.BatteryValue(pm2,field,unit,min,max)));
+                                lines.Add(field+": "+Format(pm2,field));
+                            }
+                            BatteryDetail(T("Calculated charge","Расчётный заряд"),"STAT_Q_SOC_AKTUELL","Ah",0,1188);
+                            BatteryDetail(T("Startability threshold","Граница пуска"),"STAT_STARTFAEHIGKEITSGRENZE_AKTUELL","%",0,100);
+                            BatteryDetail("SOC FIT (ECU)","STAT_SOC_FIT","%",0,100);
+                            result.BatteryDetails.Add((T("SOH raw (not remaining health)","SOH исходный (не остаточный ресурс)"),BavarianDdeReadQuality.AgingRaw(pm2)));
+                            for(int day=1;day<=5;day++)
+                            {
+                                string suffix="_VOR_"+day+"_TAG";
+                                BatteryDetail(T("SOC · days ago: ","SOC · дней назад: ")+day,"STAT_LADUNGSZUSTAND"+suffix,"%",0,100);
+                                BatteryDetail(T("Charge · days ago: ","Заряд · дней назад: ")+day,"STAT_Q_SOC"+suffix,"Ah",0,1188);
+                                BatteryDetail(T("Startability threshold · days ago: ","Граница пуска · дней назад: ")+day,"STAT_STARTFAEHIGKEITSGRENZE"+suffix,"%",0,100);
+                            }
                             lines.Add(T("DDE voltage: ","Напряжение DDE: ")+Format(voltage,"STAT_UBATT"));
                             lines.Add(T("Seasonal temperature: ","Сезонная температура: ")+Format(pm2,"STAT_TEMP_SAISON"));
                             lines.Add(T("Charge balance: ","Баланс заряда: ")+Format(pm1,"STAT_BATTERIELADUNG_BILANZ"));

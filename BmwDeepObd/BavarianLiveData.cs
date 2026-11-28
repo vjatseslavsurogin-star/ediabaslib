@@ -100,6 +100,12 @@ namespace BmwDeepObd
         }
         public static List<BavarianSample> ParseSamples(string job,string variant,List<Dictionary<string,string>> rows,long latency,bool experimental)
         {
+            if(job==InjectorJob)
+            {
+                var values=BavarianDdeReadQuality.ParseCorrections(variant,rows);
+                var timestamp=DateTimeOffset.UtcNow;
+                return values.Select((value,i)=>new BavarianSample(Cylinder(i+1),value,BavarianDdeReadQuality.InjectorUnit,timestamp,latency)).ToList();
+            }
             string key="STAT_"+job.Substring(7);
             bool state=job=="STATUS_ISTGANG"||job=="STATUS_WH_POSITION"||job=="STATUS_GETRIEBEPOSITION"||job=="STATUS_WK";
             string unit=SingleField(rows,key+"_EINH",!state);
@@ -116,12 +122,7 @@ namespace BmwDeepObd
                     throw new IOException("Unexpected numeric result: "+field);
                 samples.Add(new BavarianSample(id,numeric,unit,now,latency,stateText));
             }
-            if(job==InjectorJob)
-            {
-                if(variant!="d50m57e0.prg")throw new IOException("Cylinder profile not approved");
-                for(int i=1;i<=6;i++)Add(Cylinder(i),key+"_ZYL"+i+"_WERT");
-            }
-            else Add(job,key+"_WERT");
+            Add(job,key+"_WERT");
             return samples;
         }
         public static string FormatStatus(string job,IEnumerable<Dictionary<string,string>> rows,bool ru)
@@ -209,11 +210,13 @@ namespace BmwDeepObd
         private readonly Paint _p=new Paint(PaintFlags.AntiAlias);
         private readonly bool _ru;
         private BavarianSample[] _samples=Array.Empty<BavarianSample>();
+        private string _quality="missing";
         public BavarianCylinderView(Context context,bool ru):base(context){_ru=ru;}
-        public void ClearValues(){_samples=Array.Empty<BavarianSample>();Invalidate();}
+        public void ClearValues(){_samples=Array.Empty<BavarianSample>();_quality="missing";Invalidate();}
         public void UpdateValues(BavarianLiveFrame frame)
         {
             _samples=Enumerable.Range(1,6).Select(i=>frame.Samples.FirstOrDefault(s=>s.Job==BavarianLiveFrame.Cylinder(i))).Where(s=>s!=null).ToArray();
+            _quality=frame.Demo?"demo":BavarianDdeReadQuality.CorrectionQuality(_samples.Select(s=>s.Value).ToArray(),frame.Value("STATUS_MOTORDREHZAHL"),frame.Value("STATUS_KUEHLMITTELTEMPERATUR"));
             Invalidate();
         }
         protected override void OnDraw(Canvas canvas)
@@ -222,11 +225,19 @@ namespace BmwDeepObd
             float d=Resources.DisplayMetrics.Density;
             canvas.DrawColor(BavarianUi.Surface);
             _p.Color=BavarianUi.White;_p.TextSize=13*d;
-            canvas.DrawText(_ru?"Коррекции цилиндров · тест":"Cylinder corrections · experimental",8*d,18*d,_p);
+            string caption=_quality switch {
+                "engine_off"=>_ru?"Двигатель заглушён · исходные":"Engine off · raw",
+                "identical"=>_ru?"Одинаковые значения · не подтверждены":"Identical values · unverified",
+                "not_warm_idle"=>_ru?"Не прогретый ХХ · исходные":"Not warm idle · raw",
+                "conditions_unknown"=>_ru?"Условия не подтверждены":"Conditions unverified",
+                "warm_idle"=>_ru?"Коррекции · данные ECU":"Corrections · ECU data",
+                "demo"=>"DEMO",
+                _=>_ru?"Коррекции цилиндров":"Cylinder corrections"};
+            canvas.DrawText(caption,8*d,18*d,_p);
             if(_samples.Length!=6){canvas.DrawText(_ru?"Ожидание 6 значений":"Waiting for 6 values",8*d,40*d,_p);return;}
             _p.TextSize=11*d;
-            canvas.DrawText((_ru?"Единица ECU: ":"ECU unit: ")+_samples[0].Unit,8*d,36*d,_p);
-            double max=Math.Max(0.1,_samples.Max(s=>Math.Abs(s.Value)));
+            canvas.DrawText(_samples[0].Unit+"  ·  -5 / +5",8*d,36*d,_p);
+            const double max=5;
             float left=52*d,right=Width-78*d,mid=(left+right)/2;
             if(right<=left)return;
             float top=48*d,step=(Height-top-10*d)/6;
@@ -237,8 +248,8 @@ namespace BmwDeepObd
                 float y=top+i*step+step*0.68f;
                 _p.Color=BavarianUi.White;_p.TextSize=12*d;
                 canvas.DrawText((_ru?"Цил. ":"Cyl. ")+(i+1),8*d,y,_p);
-                float x=mid+(float)(_samples[i].Value/max)*(right-left)/2;
-                _p.Color=BavarianUi.Blue;
+                float x=mid+(float)Math.Clamp(_samples[i].Value/max,-1,1)*(right-left)/2;
+                _p.Color=_quality=="warm_idle"||_quality=="demo"?BavarianUi.Blue:BavarianUi.Muted;
                 canvas.DrawRect(Math.Min(mid,x),y-13*d,Math.Max(mid,x),y-2*d,_p);
                 _p.Color=BavarianUi.White;
                 canvas.DrawText(_samples[i].Value.ToString("+0.00;-0.00;0.00",CultureInfo.InvariantCulture),right+5*d,y,_p);
@@ -335,7 +346,7 @@ namespace BmwDeepObd
         }
         public void PrepareSession(string[] jobs){if(!_selection.SequenceEqual(jobs))ShowSelection(jobs);else ResetHistory();}
         public void ResetHistory(){_cylinders?.ClearValues();foreach(var value in _readouts.Values)value.Text="—";foreach(var u in _units.Values)u.Text="";foreach(var gauge in _gauges.Values)gauge.SetValue(null);if(_slip!=null)_slip.Text=_ru?"Разность оборотов: —":"Speed difference: —";_title.Text=_ru?"Ожидание данных":"Waiting for readings";_boost?.ClearHistory();_rail?.ClearHistory();}
-        public void MarkStopped(){_title.Text=(_ru?"Остановлено · последние показания":"Stopped · last readings");}
+        public void MarkStopped(bool retain=true){if(!retain)ResetHistory();_title.Text=retain?(_ru?"Остановлено · последние показания":"Stopped · last readings"):(_ru?"Остановлено · данные недоступны":"Stopped · readings unavailable");}
         public void UpdateFrame(BavarianLiveFrame frame)
         {
             if(_selection.Length==0)ShowSelection(frame.Samples.Select(s=>s.Job).ToArray());

@@ -144,7 +144,7 @@ namespace BmwDeepObd
                 string saved=GetSharedPreferences("bavarian_dashboard",FileCreationMode.Private)?.GetString(_group,"");
                 _selectedSignals=AvailableSignals.Where(j=>(saved??"").Split(',').Contains(j)).ToArray();
                 if(_selectedSignals.Length==0)_selectedSignals=BaseSignals.ToArray();
-                if(_injectors)_selectedSignals=new[]{"STATUS_MOTORDREHZAHL",BavarianLiveFrame.InjectorJob};
+                if(_injectors)_selectedSignals=new[]{"STATUS_MOTORDREHZAHL","STATUS_KUEHLMITTELTEMPERATUR",BavarianLiveFrame.InjectorJob};
             }
             SupportActionBar?.Hide();
             BavarianUi.Shell(this,_faultScreen?1:_dashboard?2:4,_ru,i=>{
@@ -760,6 +760,7 @@ namespace BmwDeepObd
             _busy=true;_cancel=new CancellationTokenSource();
             _cancel.CancelAfter(live?TimeSpan.FromMinutes(10):TimeSpan.FromSeconds(45));
             var token=_cancel.Token;
+            bool liveFailed=false;
             Refresh();_output.Text=T("Waiting for ECU response...","Ожидание ответа ECU...");
             try
             {
@@ -780,7 +781,7 @@ namespace BmwDeepObd
             }
             catch(Exception ex)
             {
-                ResetIdentity();_failed++;
+                ResetIdentity();_failed++;liveFailed=live&&!token.IsCancellationRequested;
                 string failure=token.IsCancellationRequested?(live?"Live session stopped. Partial CSV is available if samples were received.":"Diagnostic request cancelled or timed out."):Describe(ex);
                 Log("FAIL "+failure);
                 if(!IsFinishing&&!IsDestroyed)_output.Text=failure;
@@ -788,7 +789,7 @@ namespace BmwDeepObd
             finally
             {
                 _cancel.Dispose();_cancel=null;_busy=false;_activeDevice=null;_liveRunning=false;
-                if(live&&!IsFinishing&&!IsDestroyed)_panel.MarkStopped();
+                if(live&&!IsFinishing&&!IsDestroyed)_panel.MarkStopped(!liveFailed);
                 if(!IsFinishing&&!IsDestroyed)Refresh();
             }
         }
@@ -858,6 +859,7 @@ namespace BmwDeepObd
                 var liveTimer=Stopwatch.StartNew();
                 string[] cycleJobs=expected!=null?new[]{"IDENT"}.Concat(jobs).ToArray():jobs;
                 bool firstCycle=true;
+                int injectorReads=0;
                 do
                 {
                 var frame=new BavarianLiveFrame(false,variant);
@@ -903,6 +905,12 @@ namespace BmwDeepObd
                     string report=string.Join("\n",jobLines);
                     if(live&&job!="IDENT")
                     {
+                        if(job==BavarianLiveFrame.InjectorJob)
+                        {
+                            injectorReads++;
+                            if(injectorReads<=8||injectorReads%50==0&&injectorReads<=300)
+                                Log("INJECTOR RAW "+variant+" sample="+injectorReads+"\n"+report);
+                        }
                         var numericRows=data.Select(row=>row.ToDictionary(k=>k.Key,k=>Convert.ToString(k.Value.OpData,CultureInfo.InvariantCulture))).ToList();
                         var samples=BavarianLiveFrame.ParseSamples(job,variant,numericRows,sw.ElapsedMilliseconds,allowedExtra);
                         foreach(var sample in samples)
@@ -910,7 +918,22 @@ namespace BmwDeepObd
                             frame.Samples.Add(sample);csv.WriteLine(sample.ToCsv(false,variant));
                         }
                         csv.Flush();
-                        if(firstCycle&&allowedExtra)Log("EXPERIMENTAL "+job+"\n"+report);
+                        if(firstCycle&&allowedExtra&&job!=BavarianLiveFrame.InjectorJob)Log("EXPERIMENTAL "+job+"\n"+report);
+                        if(job==BavarianLiveFrame.InjectorJob&&_injectors&&(injectorReads==1||injectorReads==50))
+                        {
+                            // Documented read-only companion job. Never start or stop ECU measurement modes.
+                            try
+                            {
+                                token.ThrowIfCancellationRequested();
+                                ediabas.ArgString=string.Empty;ediabas.ArgBinaryStd=null;ediabas.ResultsRequests=string.Empty;
+                                ediabas.ExecuteJob("STATUS_LAUFUNRUHE_DREHZAHL");
+                                token.ThrowIfCancellationRequested();
+                                var probe=ediabas.ResultSets;
+                                if(probe!=null&&probe.Count>=2)Log("INJECTOR SPEED RAW "+variant+"\n"+string.Join("\n",probe.Skip(1).SelectMany(row=>row.Select(k=>k.Key+": "+(k.Value.OpData is byte[] bytes?Convert.ToHexString(bytes):Convert.ToString(k.Value.OpData,CultureInfo.InvariantCulture))))));
+                                else Log("INJECTOR SPEED RAW unavailable");
+                            }
+                            catch(Exception ex){if(token.IsCancellationRequested)throw;Log("INJECTOR SPEED RAW unavailable: "+Describe(ex));}
+                        }
                     }
                     else
                     {

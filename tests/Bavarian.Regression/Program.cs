@@ -102,4 +102,31 @@ Check(BavarianCompactPresentation.Fault("9C78","other","",false)=="other","unver
 Check(BavarianCompactPresentation.Translate("FRONTWISCHER_BLOCKIERT",true)=="Передний стеклоочиститель заблокирован","Russian DTC");
 Check(BavarianCompactPresentation.Translate("unknown",false)=="unknown","unknown translation preserved");
 Check(BavarianCompactPresentation.Cbs(Value(Row("Weg","x 10 km","-1509")),false)=="Overdue: 15 090 km","compact overdue CBS");
+var cylRows=new List<Dictionary<string,string>>{new Dictionary<string,string>{{"JOB_STATUS","OKAY"},{BavarianDdeReadQuality.InjectorPrefix+"_EINH","mg/hub"}}};
+for(int i=1;i<=6;i++)cylRows[0][BavarianDdeReadQuality.InjectorPrefix+"_ZYL"+i+"_WERT"]=(i-4).ToString(System.Globalization.CultureInfo.InvariantCulture);
+var cylValues=BavarianDdeReadQuality.ParseCorrections("d50m57e0.prg",cylRows);
+Check(cylValues.SequenceEqual(new double[]{-3,-2,-1,0,1,2}),"six cylinder order and signs");
+bool BadCylinder(List<Dictionary<string,string>> data,string variant="d50m57e0.prg")
+{try{BavarianDdeReadQuality.ParseCorrections(variant,data);return false;}catch(System.IO.IOException){return true;}}
+Check(BadCylinder(cylRows,"other.prg"),"unapproved cylinder variant");
+cylRows[0][BavarianDdeReadQuality.InjectorPrefix+"_EINH"]="bar";
+Check(BadCylinder(cylRows),"wrong correction unit rejected");
+cylRows[0][BavarianDdeReadQuality.InjectorPrefix+"_EINH"]="mg/hub";
+cylRows[0].Remove("JOB_STATUS");Check(BadCylinder(cylRows),"missing correction status rejected");
+cylRows[0]["JOB_STATUS"]="OKAY";
+cylRows[0].Remove(BavarianDdeReadQuality.InjectorPrefix+"_ZYL6_WERT");Check(BadCylinder(cylRows),"missing cylinder rejected");
+cylRows[0][BavarianDdeReadQuality.InjectorPrefix+"_ZYL6_WERT"]="NaN";Check(BadCylinder(cylRows),"nonfinite cylinder rejected");
+cylRows[0][BavarianDdeReadQuality.InjectorPrefix+"_ZYL6_WERT"]="2";
+cylRows.Add(new Dictionary<string,string>{{BavarianDdeReadQuality.InjectorPrefix+"_ZYL6_WERT","9"}});Check(BadCylinder(cylRows),"conflicting cylinder rejected");
+Check(BavarianDdeReadQuality.CorrectionQuality(Enumerable.Repeat(0.005891,6).ToArray(),780,85)=="identical","observed constant correction anomaly");
+Check(BavarianDdeReadQuality.CorrectionQuality(cylValues,0,85)=="engine_off","engine stopped");
+Check(BavarianDdeReadQuality.CorrectionQuality(cylValues,780,59)=="not_warm_idle","cold idle unverified");
+Check(BavarianDdeReadQuality.CorrectionQuality(cylValues,780,null)=="conditions_unknown","unknown temperature");
+Check(BavarianDdeReadQuality.CorrectionQuality(cylValues,780,85)=="warm_idle","warm idle measurement");
+var batteryRows=new List<Dictionary<string,string>>{new Dictionary<string,string>{{"STAT_SOH_WERT","-3.743999999999998"},{"STAT_SOH_EINH","%"},{"STAT_Q_SOC_AKTUELL_WERT","42.5"},{"STAT_Q_SOC_AKTUELL_EINH","Ah"},{"STAT_STARTFAEHIGKEITSGRENZE_AKTUELL_WERT","30"},{"STAT_STARTFAEHIGKEITSGRENZE_AKTUELL_EINH","%"}}};
+Check(BavarianDdeReadQuality.AgingRaw(batteryRows)=="-3.743999999999998 %","signed raw SOH preserved");
+Check(BavarianDdeReadQuality.BatteryValue(batteryRows,"STAT_Q_SOC_AKTUELL","Ah",0,1188)=="42.5 Ah","charge in Ah");
+Check(BavarianDdeReadQuality.BatteryValue(batteryRows,"STAT_STARTFAEHIGKEITSGRENZE_AKTUELL","%",0,100)=="30 %","startability threshold");
+Check(BavarianDdeReadQuality.BatteryValue(batteryRows,"STAT_Q_SOC_AKTUELL","%",0,100)=="—","battery unit mismatch");
+Check(BavarianDdeReadQuality.BatteryValue(batteryRows,"ABSENT","%",0,100)=="—","missing battery field");
 Console.WriteLine($"{count} checks passed.");
