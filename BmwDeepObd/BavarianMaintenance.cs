@@ -227,11 +227,16 @@ namespace BmwDeepObd
                             var ibs=ReadBattery("IDENT_IBS");
                             var pm1=ReadBattery("STATUS_SYSTEMCHECK_PM_INFO_1");
                             var pm2=ReadBattery("STATUS_SYSTEMCHECK_PM_INFO_2");
-                            result.Cards.Add((T("State of charge · SOC","Уровень заряда · SOC"),Format(pm2,"STAT_LADUNGSZUSTAND_AKTUELL")));
-                            try{double soc=Number(pm2,"STAT_LADUNGSZUSTAND_AKTUELL","%");if(soc>=0&&soc<=100)result.Soc=soc;}catch(IOException){}
+                            string ValidatedValue(List<Dictionary<string,string>> rows,string field,string unit,double min,double max)
+                            {
+                                if(BavarianDiagnosticAccuracy.ValidNumeric(Field(rows,field+"_WERT"),Field(rows,field+"_EINH"),unit,min,max,out _))return Format(rows,field);
+                                result.Incomplete=true;return T("Unavailable / unverified","Недоступно / не подтверждено");
+                            }
+                            result.Cards.Add((T("State of charge · SOC","Уровень заряда · SOC"),ValidatedValue(pm2,"STAT_LADUNGSZUSTAND_AKTUELL","%",0,100)));
+                            if(BavarianDiagnosticAccuracy.ValidNumeric(Field(pm2,"STAT_LADUNGSZUSTAND_AKTUELL_WERT"),Field(pm2,"STAT_LADUNGSZUSTAND_AKTUELL_EINH"),"%",0,100,out var soc))result.Soc=soc;
                             result.BatteryIbsPart=Field(ibs,"ID_BMW_NR");
-                            result.Cards.Add((T("DDE voltage","Напряжение DDE"),Format(voltage,"STAT_UBATT")));
-                            result.Cards.Add((T("Capacity reported by ECU","Ёмкость по данным ECU"),Format(pm2,"STAT_BATTERIE_KAPAZITAET")));
+                            result.Cards.Add((T("DDE voltage","Напряжение DDE"),ValidatedValue(voltage,"STAT_UBATT","V",0.1,30)));
+                            result.Cards.Add((T("Capacity reported by ECU","Ёмкость по данным ECU"),ValidatedValue(pm2,"STAT_BATTERIE_KAPAZITAET","Ah",1,300)));
                             result.Cards.Add((T("SOH · ECU estimate","SOH · оценка ECU"),Format(pm2,"STAT_SOH")));
                             result.Cards.Add((T("Seasonal temperature","Сезонная температура"),Format(pm2,"STAT_TEMP_SAISON")));
                             result.Cards.Add((T("Charge balance","Баланс заряда"),Format(pm1,"STAT_BATTERIELADUNG_BILANZ")));
@@ -281,7 +286,7 @@ namespace BmwDeepObd
                                 result.Cards.Add((BavarianCbsPresentation.Label(label,_ru)+" · "+BavarianScanCatalog.Module(group),BavarianCbsPresentation.Value(row,_ru)));
                                 lines.Add(label+" · "+string.Join(" · ",row.Where(k=>k.Key=="RMMI_BOS_WERT"||k.Key=="RMMI_BOS_EINH"||k.Key=="ST_UN_BOS_TEXT"||k.Key=="COU_RSTG_BOS_MESS_WERT"||k.Key=="AVAI_BOS_WERT"||k.Key=="ZIEL_MM_WERT"||k.Key=="ZIEL_YY_WERT").Select(k=>k.Key+": "+k.Value)));
                             }
-                            if(!data.Any(r=>r.ContainsKey("ID_FN_BOS_MESS_TEXT")))lines.Add(T("No recognized service entries.","Нет распознанных записей CBS."));
+                            if(!data.Any(r=>r.ContainsKey("ID_FN_BOS_MESS_TEXT"))){result.Incomplete=true;lines.Add(T("No recognized service entries.","Нет распознанных записей CBS."));}
                         }
                         else if(mode=="ima")
                         {
