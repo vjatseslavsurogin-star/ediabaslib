@@ -32,8 +32,8 @@ namespace BmwDeepObd
         private string[] _planned=Array.Empty<string>();
         private readonly Android.OS.Handler _renderHandler=new Android.OS.Handler(Android.OS.Looper.MainLooper);
         private Java.Lang.Runnable _pendingRender;
-        private int _visibleLimit=40;
-        private const int PageSize=40;
+        private int _visibleLimit=BavarianPresentationLimits.FaultPage;
+        private const int PageSize=BavarianPresentationLimits.FaultPage;
         private void ScheduleRender(bool reset=false)
         {
             if(reset)_visibleLimit=PageSize;
@@ -231,7 +231,7 @@ namespace BmwDeepObd
                     details.Click+=(s,e)=>{BavarianUi.Feedback(details);bool open=expanded.Visibility!=ViewStates.Visible;if(open)PopulateDetails();expanded.Visibility=open?ViewStates.Visible:ViewStates.Gone;details.Text=open?T("Hide details","Скрыть подробности"):T("Details  ›","Подробнее  ›");};
                 }
             }
-            if(shown>rendered)BavarianUi.Action(_cards,T("Show more records","Показать ещё записи")+" ("+rendered+"/"+shown+")",(s,e)=>{_visibleLimit+=PageSize;Render();});
+            if(shown>rendered)BavarianUi.Action(_cards,T("Show more records","Показать ещё записи")+" ("+rendered+"/"+shown+")",(s,e)=>{_visibleLimit=BavarianPresentationLimits.NextLimit(_visibleLimit,shown);Render();});
             if(shown==0)TextLine(_cards,_planned.Length==0?T("Start a scan to see fault records.","Начните сканирование для просмотра ошибок."):T("No matching recognized records. Check module coverage above; this does not prove a fault-free vehicle.","Нет распознанных записей по фильтру. Проверьте охват блоков выше; это не доказывает отсутствие неисправностей."),14);
         }
     }
