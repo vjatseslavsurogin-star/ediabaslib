@@ -72,8 +72,9 @@ namespace BmwDeepObd
                 var vin=prefs.GetString("vin","");
                 car.AddView(BavarianUi.Text(this,string.IsNullOrEmpty(vin)?T("Profile selected manually · VIN not read","Профиль выбран вручную · VIN не считан"):T("Last read VIN: ","Последний считанный VIN: ")+vin,12));
                 _libraryStatus=BavarianUi.Text(this,"",12);car.AddView(_libraryStatus);
-                var check=BavarianUi.Action(_body,T("Automatic scan","Автоматическое сканирование"),(s,e)=>OpenFeature("smart_scan"),true);_gated.Add(check);
-                Route(T("Other scan modes","Другие режимы сканирования"),T("Quick, full, selected groups","Быстрое, полное, выбранные группы"),ChooseScan);
+                var check=BavarianUi.Action(_body,T("Automatic diagnostics","Автоматическая диагностика"),(s,e)=>OpenFeature("smart_scan"),true);_gated.Add(check);
+                Text(T("Full vehicle fault scan","Полное чтение ошибок автомобиля"),12,false,2);
+                Route(T("Quick diagnostics","Быстрая диагностика"),T("Engine and transmission · DDE / EGS","Двигатель и АКПП · DDE / EGS"),()=>OpenFeature("faults"));
                 Section(T("Last saved scan","Последнее сохранённое чтение"));
                 string scanTime=prefs.GetString("last_scan_time","");
                 MetricPair(T("Fault records*","Записи ошибок*"),prefs.GetString("last_scan_records","—"),T("Groups read","Групп прочитано"),prefs.GetString("last_scan_groups","—"));
@@ -96,8 +97,8 @@ namespace BmwDeepObd
                 if(_system=="")
                 {
                     Section(T("Fault diagnostics","Диагностика ошибок"));
-                    var scan=BavarianUi.Action(_body,T("Scan vehicle","Сканировать автомобиль"),(s,e)=>ChooseScan(),true);_gated.Add(scan);
-                    Route(T("Fault memory actions","Действия с ошибками"),T("MIL and verified DDE / EGS clearing","MIL и подтверждённое удаление DDE / EGS"),()=>OpenFeature("service"));
+                    Route(T("Select ECU modules","Выбрать блоки ECU"),T("Read faults in selected modules","Чтение ошибок выбранных блоков"),ChooseGroups);
+                    Route(T("Fault memory actions","Действия с ошибками"),T("Check Engine · clear DDE / EGS","Check Engine · удаление DDE / EGS"),()=>OpenFeature("service"));
                     FeatureRoute("discovery");FeatureRoute("ecu_info");
                     Section(T("Individual systems","Отдельные системы"));SystemGrid();
                     Section(T("Additional checks","Дополнительные проверки"));
@@ -119,6 +120,7 @@ namespace BmwDeepObd
             {
                 Section(T("Maintenance & actions","Обслуживание и операции"));
                 FeatureRoute("battery_read");FeatureRoute("cbs");
+                FeatureRoute("health");
                 Section(T("Engine & transmission","Двигатель и трансмиссия"));FeatureRoute("ima");FeatureRoute("adaptations");
                 Text(T("Write operations require separate confirmation. CBS is read-only.","Операции записи требуют отдельного подтверждения. CBS — только чтение."),12,false,12);
             }
@@ -186,11 +188,10 @@ namespace BmwDeepObd
             _=>T("CAS, KOMBI, LM, CCC, PDC","CAS, KOMBI, LM, CCC, PDC")
         };
         private (string Id,string Title,string Sub)[] Features()=>new[]{
-            ("health",T("Extended vehicle check","Расширенная проверка"),T("10 groups + battery, CBS, mileage, injector records","10 групп + АКБ, CBS, пробег, форсунки")),
+            ("health",T("Service overview","Обзор сервисных данных"),T("Battery, CBS, mileage, injector records and 10 ECU groups","АКБ, CBS, пробег, форсунки и 10 групп ECU")),
             ("discovery",T("ECU equipment & profile","Оборудование и профиль ECU"),T("Discover 24 groups · VIN · map","Поиск 24 групп · VIN · карта")),
-            ("smart_scan",T("Smart Scan","Умное сканирование"),T("VIN-matched equipment profile","Профиль оборудования по VIN")),
-            ("vehicle_scan",T("Full fault scan","Полное чтение ошибок"),T("24 candidate ECU groups · read only","24 группы-кандидата · только чтение")),
-            ("faults",T("Quick scan · DDE + EGS","Быстрая проверка · DDE + EGS"),"DDE / EGS"),
+            ("smart_scan",T("Automatic diagnostics","Автоматическая диагностика"),T("Full scan of all 24 candidate groups","Полное чтение всех 24 групп-кандидатов")),
+            ("faults",T("Quick diagnostics","Быстрая диагностика"),"DDE / EGS"),
             ("fault_engine",T("Engine fault memory","Ошибки двигателя"),"DDE"),
             ("fault_gearbox",T("Transmission fault memory","Ошибки АКПП"),"EGS"),
             ("fault_chassis",T("Chassis fault memory","Ошибки шасси"),"DSC"),
@@ -203,15 +204,13 @@ namespace BmwDeepObd
             ("glow",T("Glow system","Свечи накаливания"),T("Fault records","Записи ошибок")),
             ("adaptations",T("Transmission adaptations","Адаптации АКПП"),"GS19A · "+T("Read only","Чтение")),
             ("battery_read",T("Battery management","Аккумулятор"),T("IBS · SOC / SOH · replacement","IBS · SOC / SOH · замена")),
-            ("battery",T("Register new battery","Регистрация нового АКБ"),T("Read and register new battery","Чтение и регистрация нового АКБ")),
             ("cbs",T("CBS service","Сервисные интервалы"),"CBS · "+T("Read only","Чтение")),
             ("mileage",T("Mileage check","Проверка пробега"),"DDE / KOMBI / CAS"),
             ("ecu_info",T("ECU information","Информация о блоках"),"IDENT · DDE / EGS / KOMBI / CAS"),
             ("engine",T("Engineering · DDE","Инженерный раздел DDE"),"IDENT"),
             ("transmission",T("Engineering · EGS","Инженерный раздел EGS"),"IDENT"),
             ("service",T("Fault memory service","Обслуживание памяти ошибок"),T("MIL / confirmed DDE & EGS clear","MIL / подтверждённое удаление DDE и EGS")),
-            ("history",T("Scan history","История диагностики"),T("Saved reports","Сохранённые отчёты")),
-            ("pdf",T("PDF reports","Отчёты PDF"),T("Export","Экспорт")),
+            ("pdf",T("Reports & history","Отчёты и история"),T("Saved scans · PDF export","Сохранённые проверки · PDF")),
             ("logs",T("Saved logs","Сохранённые логи"),T("Offline charts and comparison","Графики и сравнение офлайн")),
             ("demo","DEMO",T("Simulated readings","Имитация данных"))
         };
@@ -243,20 +242,6 @@ namespace BmwDeepObd
             if(_system=="engine")ModuleSummary("DDE",T("Last saved scan","Последнее сохранённое чтение"));
             if(_system=="gearbox")ModuleSummary("EGS",T("Last saved scan","Последнее сохранённое чтение"));
             foreach(string id in ids)FeatureRoute(id);
-        }
-        private void ChooseScan()
-        {
-            if(!_ready)return;
-            var ids=new[]{"smart_scan","faults","vehicle_scan","health"};
-            var labels=new[]{
-                T("Automatic · VIN profile or full scan","Авто · профиль VIN или полный опрос"),
-                T("Quick · engine and transmission","Быстро · двигатель и АКПП"),
-                T("Full · all 24 candidate groups","Полный · все 24 группы-кандидата"),
-                T("Extended · 10 groups + service checks","Расширенный · 10 групп + сервисные проверки"),
-                T("Select ECU groups","Выбрать группы ECU")
-            };
-            new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Scan vehicle","Сканирование автомобиля"))
-                .SetItems(labels,(d,a)=>{if(a.Which==ids.Length)ChooseGroups();else OpenFeature(ids[a.Which]);}).SetNegativeButton(T("Cancel","Отмена"),(d,a)=>{}).Show();
         }
         private void ChooseGroups()
         {
@@ -293,7 +278,7 @@ namespace BmwDeepObd
                     new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetItems(hits.Select(f=>f.Title+" · "+f.Sub).ToArray(),(x,y)=>OpenFeature(hits[y.Which].Id)).Show();
                 }).SetNegativeButton(T("Cancel","Отмена"),(d,a)=>{}).Show();
         }
-        private string[] Favorites()=>GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetString("favorites","").Split(',',StringSplitOptions.RemoveEmptyEntries);
+        private string[] Favorites()=>GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetString("favorites","").Split(',',StringSplitOptions.RemoveEmptyEntries).Select(id=>id switch {"vehicle_scan"=>"smart_scan","history"=>"pdf","battery"=>"battery_read",_=>id}).Distinct(StringComparer.Ordinal).ToArray();
         private void EditFavorites()
         {
                 var features=Features();var existing=Favorites();var checks=features.Select(f=>existing.Contains(f.Id)).ToArray();
