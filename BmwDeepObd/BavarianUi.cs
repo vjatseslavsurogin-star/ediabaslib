@@ -52,7 +52,7 @@ namespace BmwDeepObd
         {
             var s=new GradientDrawable();s.SetColor(color);s.SetCornerRadius(Dp(c,radius));if(color.Equals(Surface))s.SetStroke(Dp(c,1),Line);return s;
         }
-        internal static bool Animations(Context c)=>c.GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetBoolean("animations",true)&&(!OperatingSystem.IsAndroidVersionAtLeast(26)||Android.Animation.ValueAnimator.AreAnimatorsEnabled());
+        internal static bool Animations(Context c)=>c.GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetBoolean("animations",false)&&(!OperatingSystem.IsAndroidVersionAtLeast(26)||Android.Animation.ValueAnimator.AreAnimatorsEnabled());
         internal static Drawable TouchSurface(Context c,Color color,int radius=14)
         {
             return new RippleDrawable(ColorStateList.ValueOf(Color.ParseColor("#30FF781F")),Shape(c,color,radius),Shape(c,Color.White,radius));
@@ -63,10 +63,12 @@ namespace BmwDeepObd
             view.Animate().Cancel();view.Alpha=0.80f;view.TranslationY=Dp(view.Context,5);
             view.Animate().Alpha(1f).TranslationY(0f).SetDuration(150).Start();
         }
+        private static readonly Lazy<Typeface> BodyTypeface=new Lazy<Typeface>(()=>Typeface.Create("sans-serif",TypefaceStyle.Normal));
+        private static readonly Lazy<Typeface> TitleTypeface=new Lazy<Typeface>(()=>Typeface.Create("sans-serif-medium",TypefaceStyle.Normal));
         internal static TextView Text(Context c,string text,int size,bool title=false)
         {
             var t=new TextView(c){Text=text,TextSize=size};t.SetTextColor(title?White:Muted);
-            t.SetTypeface(Typeface.Create(title?"sans-serif-medium":"sans-serif",TypefaceStyle.Normal),TypefaceStyle.Normal);return t;
+            t.SetTypeface(title?TitleTypeface.Value:BodyTypeface.Value,TypefaceStyle.Normal);return t;
         }
         internal static void Style(Button b,bool primary=false)
         {
@@ -109,7 +111,7 @@ namespace BmwDeepObd
                 int index=i;
                 var cell=new LinearLayout(a){Orientation=Orientation.Vertical};cell.SetGravity(GravityFlags.Center);cell.SetPadding(0,Dp(a,5),0,Dp(a,5));
                 var icon=new NavIcon(a,i,i==selected?Blue:Muted);cell.AddView(icon,new LinearLayout.LayoutParams(Dp(a,25),Dp(a,25)));
-                var label=Text(a,labels[i],9,i==selected);label.SetTextColor(i==selected?Blue:Muted);label.Gravity=GravityFlags.Center;cell.AddView(label);
+                var label=Text(a,labels[i],11,i==selected);label.SetTextColor(i==selected?Blue:Muted);label.Gravity=GravityFlags.Center;cell.AddView(label);
                 cell.Background=new RippleDrawable(ColorStateList.ValueOf(Color.ParseColor("#30FF781F")),Shape(a,i==selected?Selected:Surface,0),null);cell.ContentDescription=labels[i];cell.Clickable=true;cell.Focusable=true;cell.Click+=(s,e)=>{Feedback(cell);navigate(index);};
                 var indicator=new View(a);indicator.Background=Shape(a,i==selected?Blue:Surface,2);cell.AddView(indicator,new LinearLayout.LayoutParams(Dp(a,18),Dp(a,3)){TopMargin=Dp(a,3)});nav.AddView(cell,new LinearLayout.LayoutParams(0,Dp(a,58),1));
             }
