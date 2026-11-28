@@ -84,4 +84,9 @@ Check(BavarianDiagnosticAccuracy.OptionLabel("205",false)=="Automatic gearbox"&&
 Check(BavarianDiagnosticAccuracy.OptionLabel("ZZZ",false)=="Description not verified","unknown option not invented");
 Check(BavarianDiagnosticAccuracy.ValidNumeric("75","%","%",0,100,out var soc)&&soc==75,"verified numeric value");
 Check(!BavarianDiagnosticAccuracy.ValidNumeric("101","%","%",0,100,out _)&&!BavarianDiagnosticAccuracy.ValidNumeric("75","Ah","%",0,100,out _)&&!BavarianDiagnosticAccuracy.ValidNumeric("NaN","%","%",0,100,out _),"invalid battery values rejected");
+Check(BavarianPresentationLimits.NextLimit(40,42)==42&&BavarianPresentationLimits.NextLimit(40,100)==80,"bounded DTC page");
+Check(BavarianPresentationLimits.NextLimit(int.MaxValue,int.MaxValue)==int.MaxValue&&BavarianPresentationLimits.NextLimit(40,0)==0,"paging overflow and empty results");
+Check(BavarianPresentationLimits.PreviewEnd("short")==5&&BavarianPresentationLimits.PreviewEnd("")==0,"small report intact");
+Check(BavarianPresentationLimits.PreviewEnd(new string('x',23000)+"\n"+new string('y',5000))==23000,"report preview uses line boundary");
+Check(BavarianPresentationLimits.PreviewEnd(new string('x',30000))==24000,"long single-line report bounded");
 Console.WriteLine($"{count} checks passed.");
