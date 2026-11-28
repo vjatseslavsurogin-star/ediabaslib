@@ -480,7 +480,7 @@ namespace BmwDeepObd
                 }
                 foreach(string group in targets)
                 {
-                    if(token.IsCancellationRequested)break;
+                    if(token.IsCancellationRequested||vinConflict)break;
                     string module=BavarianScanCatalog.Module(group);
                     _output.Text=T("Reading ","Чтение ")+module+" · "+(Array.IndexOf(targets,group)+1)+"/"+targets.Length;
                     using var moduleCancel=CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -491,8 +491,8 @@ namespace BmwDeepObd
                         var result=await Task.Run(()=>Execute(manager,device.DeviceName,group,new[]{"IDENT","FS_LESEN"},null,null,moduleCancel.Token,false,null,null,details,_fullScan||_customScan||retryTargets!=null));
                         token.ThrowIfCancellationRequested();
                         if(IsFinishing||IsDestroyed||!_visible)break;
-                        _faultPanel.AddResult(module,result.Variant,result.FaultRows,result.ExtraDetails,result.Vin,result.ExtraNote);
-                        if(group=="d_cas.grp")ObserveVin(result.Vin);
+                        if(group=="d_cas.grp"){ObserveVin(result.Vin);if(vinConflict){incomplete=true;_scanIdentities.Clear();_faultPanel.BeginScan(targets.Select(BavarianScanCatalog.Module).ToArray());throw new IOException("Conflicting VIN; do not combine this scan");}}
+                        _faultPanel.AddResult(module,result.Variant,result.FaultRows,result.ExtraDetails,result.Vin,result.ExtraNote,result.Identity);
                         SaveOverview(module,result.FaultRows,result.Vin);
                         if(!string.IsNullOrEmpty(result.Identity))RememberEcuReply(module+" · "+result.Variant);
                         if((result.Variant=="d50m57e0.prg"||result.Variant=="gs19a.prg")&&!string.IsNullOrEmpty(result.Identity)&&result.FaultRows!=null)_scanIdentities[group]=(result.Variant,result.Identity);
@@ -524,7 +524,7 @@ namespace BmwDeepObd
                 }
                 {
                     string reportText=(!string.IsNullOrEmpty(_scanProfileNote)?_scanProfileNote+"\n\n":"")+_faultPanel.ExportText()+(_health&&retryTargets==null?"\n\n"+string.Join("\n\n",extraReports):"");
-                    bool partial=incomplete||token.IsCancellationRequested||!_visible||_faultPanel.ReadGroupCount<_faultPanel.PlannedGroupCount;
+                    bool partial=incomplete||vinConflict||token.IsCancellationRequested||!_visible||_faultPanel.ReadGroupCount<_faultPanel.PlannedGroupCount;
                     _lastScanVin=vinConflict?null:scanVin;
                     var snapshot=_faultPanel.Capture(_lastScanVin,partial);
                     reportText="VIN: "+(snapshot.Vin??T("Not verified in this scan","Не подтверждён в этой сессии"))+"\n"+T("Groups read: ","Групп прочитано: ")+_faultPanel.ReadGroupCount+"/"+_faultPanel.PlannedGroupCount+"\n"+T("Recognized fault records: ","Распознанные записи: ")+_faultPanel.RelevantRecordCount+"\n\n"+reportText;
@@ -719,7 +719,7 @@ namespace BmwDeepObd
                 var after=await Task.Run(()=>Execute(manager,device.DeviceName,group,new[]{"CLEAR_CONFIRMED","FS_LESEN"},identity,variant,token,false,null,null));
                 if(!IsFinishing&&!IsDestroyed&&_visible)
                 {
-                    _faultPanel.AddResult(BavarianScanCatalog.Module(group),after.Variant,after.FaultRows);
+                    _faultPanel.AddResult(BavarianScanCatalog.Module(group),after.Variant,after.FaultRows,identity:after.Identity);
                     SaveOverview(BavarianScanCatalog.Module(group),after.FaultRows,null);
                     SaveHistory("AFTER CLEAR "+BavarianScanCatalog.Module(group),_faultPanel.ExportText(),false);
                     _output.Text=T("Clear acknowledged; memory re-read. Remaining records shown below.","Удаление подтверждено; память перечитана. Оставшиеся записи ниже.");
@@ -1002,7 +1002,7 @@ namespace BmwDeepObd
                         }
                         if(readDetails&&result.FaultRows!=null&&(variant=="d50m57e0.prg"||variant=="gs19a.prg"))
                         {
-                            var codes=BavarianFaultPanel.ParseRecords(result.FaultRows).Where(r=>r.TryGetValue("F_VORHANDEN_NR",out string state)&&(state=="33"||state=="35"))
+                            var codes=BavarianFaultPanel.ParseRecords(result.FaultRows).Where(r=>BavarianFaultRecords.State(r)=="33"||BavarianFaultRecords.State(r)=="35")
                                 .Select(r=>r.TryGetValue("F_ORT_NR",out string raw)&&int.TryParse(raw,NumberStyles.Integer,CultureInfo.InvariantCulture,out int code)&&code>0&&code<=65535?code:0)
                                 .Where(code=>code>0).Distinct().ToArray();
                             foreach(int code in codes.Take(6))
