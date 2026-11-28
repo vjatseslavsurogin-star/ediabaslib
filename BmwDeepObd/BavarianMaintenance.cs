@@ -145,7 +145,7 @@ namespace BmwDeepObd
                 }
                 Expand(T("Replacement history","История замен"),result.Cards.Skip(6));
                 Expand(T("Advanced IBS diagnostics","Расширенная диагностика IBS"),result.Cards.Skip(4).Take(2).Concat(new[]{(T("IBS part number","Номер IBS"),result.BatteryIbsPart??T("Unavailable","Недоступно"))}));
-                _maintenanceCards.AddView(BavarianUi.Text(this,T("SOH is ECU estimate; type and current unavailable in this profile.","SOH — оценка ECU; тип АКБ и ток в этом профиле недоступны."),12));
+                _maintenanceCards.AddView(BavarianUi.Text(this,T("SOH interpretation is unverified.","Интерпретация SOH не подтверждена."),12));
                 return;
             }
             foreach(var item in result.Cards)
@@ -237,7 +237,7 @@ namespace BmwDeepObd
                             result.BatteryIbsPart=Field(ibs,"ID_BMW_NR");
                             result.Cards.Add((T("DDE voltage","Напряжение DDE"),ValidatedValue(voltage,"STAT_UBATT","V",0.1,30)));
                             result.Cards.Add((T("Capacity reported by ECU","Ёмкость по данным ECU"),ValidatedValue(pm2,"STAT_BATTERIE_KAPAZITAET","Ah",1,300)));
-                            result.Cards.Add((T("SOH · ECU estimate","SOH · оценка ECU"),Format(pm2,"STAT_SOH")));
+                            result.Cards.Add((T("SOH · ECU estimate","SOH · оценка ECU"),BavarianDiagnosticAccuracy.ValidNumeric(Field(pm2,"STAT_SOH_WERT"),Field(pm2,"STAT_SOH_EINH"),"%",0,100,out _) ? Format(pm2,"STAT_SOH") : T("Unverified · see raw data","Не подтверждено · см. исходные данные")));
                             result.Cards.Add((T("Seasonal temperature","Сезонная температура"),Format(pm2,"STAT_TEMP_SAISON")));
                             result.Cards.Add((T("Charge balance","Баланс заряда"),Format(pm1,"STAT_BATTERIELADUNG_BILANZ")));
                             lines.Add(T("IBS part: ","Номер IBS: ")+(Field(ibs,"ID_BMW_NR")??"—"));
