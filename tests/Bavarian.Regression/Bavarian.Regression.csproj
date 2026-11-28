@@ -11,5 +11,6 @@
     <Compile Include="../../BmwDeepObd/BavarianVehicleOrder.cs" Link="BavarianVehicleOrder.cs" />
     <Compile Include="../../BmwDeepObd/BavarianFaultRecords.cs" Link="BavarianFaultRecords.cs" />
     <Compile Include="../../BmwDeepObd/BavarianDiagnosticAccuracy.cs" Link="BavarianDiagnosticAccuracy.cs" />
+    <Compile Include="../../BmwDeepObd/BavarianPresentationLimits.cs" Link="BavarianPresentationLimits.cs" />
   </ItemGroup>
 </Project>
