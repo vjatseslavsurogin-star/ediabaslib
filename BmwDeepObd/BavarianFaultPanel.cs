@@ -149,9 +149,28 @@ namespace BmwDeepObd
                     case "4521":return T("Boost control deviation","Отклонение регулирования наддува");
                 }
             if(m.Variant=="gs19a.prg"&&Get(f,"F_VERSION")=="2"&&code=="5150")return T("Trailer module CAN message missing","Отсутствует CAN-сообщение от модуля прицепа");
-            string original=string.Join(" · ",new[]{Get(f,"F_ORT_TEXT"),Get(f,"F_SYMPTOM_TEXT")}.Where(x=>!string.IsNullOrWhiteSpace(x)));
-            return original.Length==0?T("Description unavailable; inspect raw response.","Описание недоступно; проверьте исходный ответ."):T("Original ECU description (not translated):","Исходное описание ECU (без перевода):")+"\n"+original;
+            string original=Get(f,"F_ORT_TEXT")??"";
+            if(Get(f,"F_VERSION")=="2")
+            {
+                bool Has(string value)=>original.IndexOf(value,StringComparison.OrdinalIgnoreCase)>=0;
+                if(code=="5E8C"&&Has("STATUS_ANHAENGER"))return T("Trailer status CAN message missing","Нет CAN-сообщения состояния прицепа");
+                if(code=="9C54"&&Has("AUC-Sensor"))return T("Air quality sensor (AUC)","Датчик качества воздуха (AUC)");
+                if(code=="9C78"&&Has("Spritzdüsenheizung"))return T("Washer nozzle heating","Обогрев форсунок омывателя");
+                if(code=="9C7B"&&Has("Beschlagsensor"))return T("Fogging sensor","Датчик запотевания");
+                if(code=="E519"&&Has("ALC-System"))return T("Adaptive lighting alive message missing","Нет контрольного сообщения адаптивного освещения");
+                if(code=="93FC"&&Has("Unterspannung")&&Has("30"))return T("Terminal 30 undervoltage","Низкое напряжение клеммы 30");
+                if(code=="E18D"&&Has("Error_WakeUp_Failed"))return T("Network wake-up failed","Не удалось пробудить сеть");
+            }
+            return original.Length==0?T("Description unavailable; inspect raw response.","Описание недоступно; проверьте исходный ответ."):original;
         }
+        private string Symptom(string raw)=>raw switch {
+            "kein Signal oder Wert"=>T("No signal or value","Нет сигнала или значения"),
+            "Signal oder Wert unterhalb Schwelle"=>T("Signal below threshold","Сигнал ниже порога"),
+            "Signal oder Wert oberhalb Schwelle"=>T("Signal above threshold","Сигнал выше порога"),
+            "unplausibles Signal oder Wert"=>T("Implausible signal or value","Недостоверный сигнал или значение"),
+            "Fehler CAN-Botschaft"=>T("CAN message fault","Ошибка CAN-сообщения"),
+            "kein passendes Fehlersymptom"=>T("No matching symptom","Нет соответствующего симптома"),
+            _=>raw};
         private static string State(Dictionary<string,string> r)=>BavarianFaultRecords.State(r);
         private string Status(string value)=>value switch {
             "35"=>T("ACTIVE / STORED","АКТИВНАЯ / СОХРАНЕНА"),
@@ -202,7 +221,7 @@ namespace BmwDeepObd
                     var status=TextLine(card,Status(state),13);
                     status.SetTextColor(state=="35"?BavarianUi.Danger:state=="33"?BavarianUi.Warning:BavarianUi.Muted);
                     TextLine(card,Description(m,code,f),16).SetTextColor(BavarianUi.White);
-                    if(!string.IsNullOrWhiteSpace(Get(f,"F_SYMPTOM_TEXT")))TextLine(card,T("ECU symptom: ","Симптом ECU: ")+Get(f,"F_SYMPTOM_TEXT"),12).SetTextColor(BavarianUi.Muted);
+                    if(!string.IsNullOrWhiteSpace(Get(f,"F_SYMPTOM_TEXT")))TextLine(card,Symptom(Get(f,"F_SYMPTOM_TEXT")),12).SetTextColor(BavarianUi.Muted);
                     TextLine(card,m.ReadAt??"",11).SetTextColor(BavarianUi.Muted);
                     if(Get(f,"F_VERSION")=="2"&&Get(f,"F_WARNUNG_NR")=="49")
                         TextLine(card,T("May request a warning lamp; actual MIL state not measured.","Может вызвать контрольную лампу; фактическое состояние MIL не измерено."),13).SetTextColor(BavarianUi.Warning);
