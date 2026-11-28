@@ -59,7 +59,7 @@ namespace BmwDeepObd
             catch(Exception){} 
         }
         internal static int Dp(Context c,int n)=>(int)(n*c.Resources.DisplayMetrics.Density+0.5f);
-        internal static GradientDrawable Shape(Context c,Color color,int radius=14)
+        internal static GradientDrawable Shape(Context c,Color color,int radius=10)
         {
             var s=new GradientDrawable();s.SetColor(color);s.SetCornerRadius(Dp(c,radius));if(color.Equals(Surface))s.SetStroke(Dp(c,1),Line);return s;
         }
@@ -94,7 +94,7 @@ namespace BmwDeepObd
         internal static Button Action(LinearLayout parent,string label,EventHandler click,bool primary=false)
         {
             var b=new Button(parent.Context){Text=label};Style(b,primary);b.Click+=(s,e)=>{Feedback(b);click(s,e);};
-            parent.AddView(b,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent,ViewGroup.LayoutParams.WrapContent){TopMargin=Dp(parent.Context,8)});return b;
+            parent.AddView(b,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent,ViewGroup.LayoutParams.WrapContent){TopMargin=Dp(parent.Context,4)});return b;
         }
         internal static void Checkbox(CheckBox b)
         {
@@ -111,7 +111,7 @@ namespace BmwDeepObd
             settings.ContentDescription=ru?"Настройки":"Settings";settings.Clickable=true;settings.Focusable=true;settings.Click+=(s,e)=>{Feedback(settings);navigate(4);};
             header.AddView(settings,new LinearLayout.LayoutParams(Dp(a,48),Dp(a,48)));root.AddView(header,new LinearLayout.LayoutParams(-1,-2));
             var scroll=new ScrollView(a){FillViewport=true};
-            body=new LinearLayout(a){Orientation=Orientation.Vertical};int pad=Compact(a)?12:18;body.SetPadding(Dp(a,pad),Dp(a,pad),Dp(a,pad),Dp(a,20));
+            body=new LinearLayout(a){Orientation=Orientation.Vertical};int pad=Compact(a)?8:12;body.SetPadding(Dp(a,pad),Dp(a,pad),Dp(a,pad),Dp(a,12));
             scroll.AddView(body);root.AddView(scroll,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent,0,1));
             var divider=new View(a);divider.SetBackgroundColor(Line);root.AddView(divider,new LinearLayout.LayoutParams(-1,Dp(a,1)));
             var nav=new LinearLayout(a){Orientation=Orientation.Horizontal};nav.SetBackgroundColor(Surface);

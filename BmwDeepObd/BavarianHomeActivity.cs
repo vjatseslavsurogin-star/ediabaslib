@@ -48,9 +48,9 @@ namespace BmwDeepObd
             _lastRenderSnapshot=OverviewSnapshot();
             _tab=Math.Max(0,Math.Min(4,_tab));_gated.Clear();_libraryStatus=null;_connect=null;
             BavarianUi.Shell(this,_tab,_ru,i=>{if(i!=_tab||_system!=""){_tab=i;_system="";_systemPage=0;Render();}},out _body);
-            if(_tab==4){var edition=BavarianUi.Text(this,"BAVARIAN DIAGNOSTICS  /  2.4.7",12,true);edition.SetTextColor(BavarianUi.Blue);_body.AddView(edition);}
+            if(_tab==4){var edition=BavarianUi.Text(this,"BAVARIAN DIAGNOSTICS  /  2.4.10",12,true);edition.SetTextColor(BavarianUi.Blue);_body.AddView(edition);}
             string[] titles=_ru?new[]{"Автомобиль","Диагностика","Параметры","Сервис","Настройки"}:new[]{"Vehicle","Diagnostics","Live Data","Service","Settings"};
-            Text(_tab==1&&_system!=""?SystemName(_system):titles[_tab],30,true,8);
+            Text(_tab==1&&_system!=""?SystemName(_system):titles[_tab],24,true,4);
             if(_tab==0)
             {
                 var connection=Card();_usb=BavarianUi.Text(this,"",14,true);connection.AddView(_usb);
@@ -65,15 +65,14 @@ namespace BmwDeepObd
             {
                 var car=Card();
                 car.Background=BavarianUi.Shape(this,BavarianUi.Surface,18);
-                var profile=BavarianUi.Text(this,T("PERSONAL VEHICLE PROFILE","ЛИЧНЫЙ ПРОФИЛЬ"),11,true);profile.SetTextColor(BavarianUi.Blue);car.AddView(profile);
-                car.AddView(BavarianUi.Text(this,"BMW 530d",30,true));
+                var profile=BavarianUi.Text(this,T("VEHICLE PROFILE","ПРОФИЛЬ"),11,true);profile.SetTextColor(BavarianUi.Blue);car.AddView(profile);
+                car.AddView(BavarianUi.Text(this,"BMW 530d",24,true));
                 car.AddView(BavarianUi.Text(this,"E60  ·  M57  ·  160 kW  ·  2005",14,true));
                 var prefs=GetSharedPreferences("bavarian_overview",FileCreationMode.Private);
                 var vin=prefs.GetString("vin","");
                 car.AddView(BavarianUi.Text(this,string.IsNullOrEmpty(vin)?T("Profile selected manually · VIN not read","Профиль выбран вручную · VIN не считан"):T("Last read VIN: ","Последний считанный VIN: ")+vin,12));
                 _libraryStatus=BavarianUi.Text(this,"",12);car.AddView(_libraryStatus);
                 var check=BavarianUi.Action(_body,T("Automatic diagnostics","Автоматическая диагностика"),(s,e)=>OpenFeature("smart_scan"),true);_gated.Add(check);
-                Text(T("Full vehicle fault scan","Полное чтение ошибок автомобиля"),12,false,2);
                 Route(T("Quick diagnostics","Быстрая диагностика"),T("Engine and transmission · DDE / EGS","Двигатель и АКПП · DDE / EGS"),()=>OpenFeature("faults"));
                 Section(T("Last saved scan","Последнее сохранённое чтение"));
                 string scanTime=prefs.GetString("last_scan_time","");
@@ -122,7 +121,6 @@ namespace BmwDeepObd
                 FeatureRoute("battery_read");FeatureRoute("cbs");
                 FeatureRoute("health");
                 Section(T("Engine & transmission","Двигатель и трансмиссия"));FeatureRoute("ima");FeatureRoute("adaptations");
-                Text(T("Write operations require separate confirmation. CBS is read-only.","Операции записи требуют отдельного подтверждения. CBS — только чтение."),12,false,12);
             }
             else
             {
@@ -157,7 +155,7 @@ namespace BmwDeepObd
             for(int i=0;i<ids.Length;i++)
             {
                 string id=ids[i];
-                if(i%columns==0){row=new LinearLayout(this){Orientation=Orientation.Horizontal};_body.AddView(row,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(8)});}
+                if(i%columns==0){row=new LinearLayout(this){Orientation=Orientation.Horizontal};_body.AddView(row,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(4)});}
                 var card=new LinearLayout(this){Orientation=Orientation.Vertical};
                 card.SetPadding(Dp(12),Dp(12),Dp(12),Dp(12));card.Background=BavarianUi.TouchSurface(this,BavarianUi.Surface,14);
                 var code=BavarianUi.Text(this,id switch {"engine"=>"DDE","gearbox"=>"EGS","power"=>"IBS","chassis"=>"DSC","climate"=>"IHKA",_=>"CAS / LM"},13,true);code.SetTextColor(BavarianUi.Blue);card.AddView(code);
@@ -300,16 +298,16 @@ namespace BmwDeepObd
         private LinearLayout Card()
         {
             var card=new LinearLayout(this){Orientation=Orientation.Vertical};card.Background=BavarianUi.Shape(this,BavarianUi.Surface);
-            card.SetPadding(Dp(16),Dp(14),Dp(16),Dp(14));_body.AddView(card,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(12)});return card;
+            card.SetPadding(Dp(12),Dp(8),Dp(12),Dp(8));_body.AddView(card,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(6)});return card;
         }
-        private void Section(string text){var t=Text(text,13,true,20);t.SetTextColor(BavarianUi.Blue);}
+        private void Section(string text){var t=Text(text,12,true,12);t.SetTextColor(BavarianUi.Blue);}
         private void Route(string title,string subtitle,Action action,bool gated=true)
         {
             var row=new LinearLayout(this){Orientation=Orientation.Horizontal};row.SetGravity(GravityFlags.CenterVertical);
-            row.Background=BavarianUi.TouchSurface(this,BavarianUi.Surface,14);row.SetPadding(Dp(14),Dp(BavarianUi.Compact(this)?8:12),Dp(14),Dp(BavarianUi.Compact(this)?8:12));row.SetMinimumHeight(Dp(BavarianUi.Compact(this)?54:65));
+            row.Background=BavarianUi.TouchSurface(this,BavarianUi.Surface,14);row.SetPadding(Dp(14),Dp(BavarianUi.Compact(this)?4:7),Dp(14),Dp(BavarianUi.Compact(this)?8:12));row.SetMinimumHeight(Dp(BavarianUi.Compact(this)?44:50));
             var bar=new View(this);bar.Background=BavarianUi.Shape(this,BavarianUi.Blue,2);row.AddView(bar,new LinearLayout.LayoutParams(Dp(3),Dp(30)){RightMargin=Dp(12)});
             var labels=new LinearLayout(this){Orientation=Orientation.Vertical};
-            labels.AddView(BavarianUi.Text(this,title,17,true));labels.AddView(BavarianUi.Text(this,subtitle,12));row.AddView(labels,new LinearLayout.LayoutParams(0,-2,1));
+            labels.AddView(BavarianUi.Text(this,title,15,true));labels.AddView(BavarianUi.Text(this,subtitle,11));row.AddView(labels,new LinearLayout.LayoutParams(0,-2,1));
             var arrow=BavarianUi.Text(this,"›",24,true);arrow.SetTextColor(BavarianUi.Blue);row.AddView(arrow);
             row.Clickable=true;row.Focusable=true;row.ContentDescription=title+". "+subtitle;row.Click+=(s,e)=>{if(!gated||_ready){BavarianUi.Feedback(row);action();}};
             _body.AddView(row,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(8)});
@@ -329,7 +327,7 @@ namespace BmwDeepObd
             void Metric(string label,string value)
             {
                 var c=new LinearLayout(this){Orientation=Orientation.Vertical};c.Background=BavarianUi.Shape(this,BavarianUi.Surface);
-                c.SetPadding(Dp(12),Dp(10),Dp(12),Dp(10));c.AddView(BavarianUi.Text(this,label,12));
+                c.SetPadding(Dp(10),Dp(6),Dp(10),Dp(6));c.AddView(BavarianUi.Text(this,label,12));
                 var parts=value.Split(new[]{'\n'},2);var t=BavarianUi.Text(this,parts[0],18,true);t.SetTextColor(BavarianUi.White);c.AddView(t);if(parts.Length>1)c.AddView(BavarianUi.Text(this,parts[1],11));
                 row.AddView(c,new LinearLayout.LayoutParams(0,-2,1){RightMargin=Dp(4)});
             }

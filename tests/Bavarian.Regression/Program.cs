@@ -91,4 +91,15 @@ Check(BavarianPresentationLimits.PreviewEnd(new string('x',23000)+"\n"+new strin
 Check(BavarianPresentationLimits.PreviewEnd(new string('x',30000))==24000,"long single-line report bounded");
 Check(BavarianPresentationLimits.RecentConnectionEvents(Enumerable.Range(1,8).Select(i=>i.ToString())).SequenceEqual(new[]{"4","5","6","7","8"}),"connection log retains last five");
 Check(BavarianPresentationLimits.RecentConnectionEvents(new[]{"one",""," ","two"}).SequenceEqual(new[]{"one","two"}),"connection log excludes empty entries");
+Check(BavarianCompactPresentation.Number("12.14000000001 V")=="12.14 V","voltage display");
+Check(BavarianCompactPresentation.Number("80.5000000001 %")=="80.5%","SOC display");
+Check(BavarianCompactPresentation.Number("285980 km")=="285 980 km","mileage display");
+Check(BavarianCompactPresentation.Number("0 km")=="0 km","zero history record not removed");
+Check(BavarianCompactPresentation.Number("66.94 deg C")=="66.9 °C","temperature display");
+Check(BavarianCompactPresentation.BatteryHealth("-3.743999999999998 %")=="—"&&BavarianCompactPresentation.BatteryHealth("80 %")=="—","unverified SOH not shown");
+Check(BavarianCompactPresentation.Fault("9C78","Spritzdüsenheizung","Signal oder Wert unterhalb Schwelle",false)=="Washer nozzle heating · Signal below threshold","verified DTC and symptom");
+Check(BavarianCompactPresentation.Fault("9C78","other","",false)=="other","unverified DTC not invented");
+Check(BavarianCompactPresentation.Translate("FRONTWISCHER_BLOCKIERT",true)=="Передний стеклоочиститель заблокирован","Russian DTC");
+Check(BavarianCompactPresentation.Translate("unknown",false)=="unknown","unknown translation preserved");
+Check(BavarianCompactPresentation.Cbs(Value(Row("Weg","x 10 km","-1509")),false)=="Overdue: 15 090 km","compact overdue CBS");
 Console.WriteLine($"{count} checks passed.");
