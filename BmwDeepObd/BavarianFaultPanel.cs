@@ -13,7 +13,7 @@ namespace BmwDeepObd
     {
         private sealed class ModuleResult
         {
-            public string Module,Variant,Error,Vin,ExtraNote,ReadAt;
+            public string Module,Variant,Error,Vin,ExtraNote,ReadAt,Identity;
             public bool Comparable;
             public List<Dictionary<string,string>> Raw;
             public Dictionary<int,List<Dictionary<string,string>>> Details;
@@ -72,11 +72,11 @@ namespace BmwDeepObd
         public void AddFailure(string module,string error)
         {_results.RemoveAll(m=>m.Module==module);_results.Add(new ModuleResult{Module=module,Error=error,ReadAt=DateTimeOffset.Now.ToString("o")});Render();}
         internal static List<Dictionary<string,string>> ParseRecords(List<Dictionary<string,string>> rows)=>BavarianFaultRecords.Parse(rows);
-        public void AddResult(string module,string variant,List<Dictionary<string,string>> rows,Dictionary<int,List<Dictionary<string,string>>> details=null,string vin=null,string note=null)
+        public void AddResult(string module,string variant,List<Dictionary<string,string>> rows,Dictionary<int,List<Dictionary<string,string>>> details=null,string vin=null,string note=null,string identity=null)
         {
             if(rows==null){AddFailure(module,T("No fault response","Ответ памяти ошибок отсутствует"));return;}
             var parsed=ParseRecords(rows);
-            _results.RemoveAll(m=>m.Module==module);_results.Add(new ModuleResult{Module=module,Variant=variant,Records=parsed,Raw=rows,Comparable=BavarianFaultRecords.Comparable(rows,parsed),ReadAt=DateTimeOffset.Now.ToString("o"),Details=details,Vin=vin,ExtraNote=note});Render();
+            _results.RemoveAll(m=>m.Module==module);_results.Add(new ModuleResult{Module=module,Variant=variant,Records=parsed,Raw=rows,Identity=identity,Comparable=BavarianFaultRecords.Comparable(rows,parsed),ReadAt=DateTimeOffset.Now.ToString("o"),Details=details,Vin=vin,ExtraNote=note});Render();
         }
         internal int ReadGroupCount=>_results.Count(m=>m.Records!=null);
         internal int PlannedGroupCount=>_planned.Length;
@@ -86,7 +86,7 @@ namespace BmwDeepObd
             Vin=vin,Time=DateTimeOffset.Now.ToString("o",CultureInfo.InvariantCulture),Partial=partial,
             Groups=_planned.Distinct().Select(module=>{
                 var m=_results.FirstOrDefault(x=>x.Module==module);
-                return new BavarianScanSnapshot.ScanGroup{Module=module,Variant=m?.Variant,Read=m?.Records!=null,Comparable=m?.Comparable??false,ReadAt=m?.ReadAt,
+                return new BavarianScanSnapshot.ScanGroup{Module=module,Variant=m?.Variant,Identity=m?.Identity,Read=m?.Records!=null,Comparable=m?.Comparable??false,ReadAt=m?.ReadAt,
                     States=m?.Records?.Where(r=>Code(r)!="").GroupBy(Code,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>string.Join(",",g.Select(State).Distinct().OrderBy(x=>x,StringComparer.Ordinal)),StringComparer.OrdinalIgnoreCase),
                     Codes=m?.Records?.Where(r=>State(r)!="32").Select(Code).Where(c=>!string.IsNullOrWhiteSpace(c)).Distinct().ToArray()??Array.Empty<string>()};
             }).ToArray()
@@ -121,7 +121,7 @@ namespace BmwDeepObd
         private static string Code(Dictionary<string,string> r)=>BavarianFaultRecords.Code(r);
         private string Description(ModuleResult m,string code,Dictionary<string,string> f)
         {
-            if(m.Variant=="d50m57e0.prg")
+            if(m.Variant=="d50m57e0.prg"&&Get(f,"F_VERSION")=="2")
                 switch(code)
                 {
                     case "4501":return T("EGR control deviation — air mass too high","EGR — отклонение регулирования, масса воздуха слишком высокая");
@@ -131,8 +131,9 @@ namespace BmwDeepObd
                     case "3F57":return T("Boost actuator fault or overheating","Регулятор наддува — неисправность или перегрев");
                     case "4521":return T("Boost control deviation — pressure too high","Отклонение регулирования наддува — давление слишком высокое");
                 }
-            if(m.Variant=="gs19a.prg"&&code=="5150")return T("Trailer module CAN message missing","Отсутствует CAN-сообщение от модуля прицепа");
-            return T("Original ECU description:","Исходное описание ECU:")+"\n"+Get(f,"F_ORT_TEXT")+"\n"+Get(f,"F_SYMPTOM_TEXT");
+            if(m.Variant=="gs19a.prg"&&Get(f,"F_VERSION")=="2"&&code=="5150")return T("Trailer module CAN message missing","Отсутствует CAN-сообщение от модуля прицепа");
+            string original=string.Join(" · ",new[]{Get(f,"F_ORT_TEXT"),Get(f,"F_SYMPTOM_TEXT")}.Where(x=>!string.IsNullOrWhiteSpace(x)));
+            return original.Length==0?T("Description unavailable; inspect raw response.","Описание недоступно; проверьте исходный ответ."):T("Original ECU description (not translated):","Исходное описание ECU (без перевода):")+"\n"+original;
         }
         private static string State(Dictionary<string,string> r)=>BavarianFaultRecords.State(r);
         private string Status(string value)=>value switch {
@@ -161,11 +162,11 @@ namespace BmwDeepObd
             {
                 if(selected!=null&&m.Module!=selected)continue;
                 if(_moduleStatus.Checked)TextLine(_cards,m.Module+(m.Variant==null?"":" · "+m.Variant),18);
-                if(m.Error!=null){if(_moduleStatus.Checked)TextLine(_cards,T("Read failed: ","Не прочитан: ")+m.Error,14);continue;}
+                if(m.Error!=null){TextLine(_cards,m.Module+" · "+T("Not confirmed","Не подтверждён")+(_moduleStatus.Checked?" · "+m.Error:""),13);continue;}
                 if(_moduleStatus.Checked&&!string.IsNullOrEmpty(m.Vin))TextLine(_cards,"VIN: "+m.Vin,15);
                 if(_moduleStatus.Checked&&!string.IsNullOrEmpty(m.ExtraNote))TextLine(_cards,m.ExtraNote,13);
                 if(m.Records.Count==0)
-                {if(_moduleStatus.Checked)TextLine(_cards,T("No recognizable records; check raw report.","Распознанных записей нет; проверьте исходный отчёт."),14);continue;}
+                {TextLine(_cards,m.Module+" · "+T("No recognizable records; check raw report.","Распознанных записей нет; проверьте исходный отчёт."),13);continue;}
                 var visible=m.Records.Where(f=>_filter.SelectedItemPosition switch {1=>State(f)=="35",2=>State(f)=="33",3=>true,_=>State(f)!="32"})
                     .Where(f=>Matches(m,f))
                     .OrderBy(f=>State(f)=="35"?0:State(f)=="33"?1:2).ToList();
