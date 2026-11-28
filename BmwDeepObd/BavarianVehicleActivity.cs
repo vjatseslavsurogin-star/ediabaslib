@@ -123,7 +123,7 @@ namespace BmwDeepObd
             _ru=BavarianLanguage.IsRussian(this);
             string requested=Intent?.GetStringExtra("bavarian_mode");
             if(requested=="discovery"){CreateDiscovery();return;}
-            _smartScan=requested=="smart_scan";
+            _smartScan=requested=="smart_scan"||requested=="vehicle_scan";
             if(IsMaintenanceMode(requested)){CreateMaintenance(requested);return;}
             _health=requested=="health";
             _scopedGroups=requested switch {"fault_engine"=>new[]{"d_motor.grp"},"fault_gearbox"=>new[]{"d_egs.grp"},"fault_chassis"=>new[]{"d_dsc.grp"},"fault_climate"=>new[]{"d_klima.grp"},"fault_body"=>new[]{"d_cas.grp","d_kombi.grp","d_lm.grp","d_ccc.grp","d_pdc.grp"},_=>null};
@@ -147,7 +147,7 @@ namespace BmwDeepObd
                 if(_injectors)_selectedSignals=new[]{"STATUS_MOTORDREHZAHL",BavarianLiveFrame.InjectorJob};
             }
             SupportActionBar?.Hide();
-            BavarianUi.Shell(this,_serviceScreen?3:_faultScreen?1:_dashboard?2:4,_ru,i=>{
+            BavarianUi.Shell(this,_faultScreen?1:_dashboard?2:4,_ru,i=>{
                 if(_busy){_output.Text=T("Stop the current request before navigating.","Сначала остановите текущий запрос.");return;}
                 BavarianUi.NavigateHome(this,i);
             },out _body);
@@ -155,13 +155,13 @@ namespace BmwDeepObd
             _busyIndicator.IndeterminateTintList=Android.Content.Res.ColorStateList.ValueOf(BavarianUi.Blue);_body.AddView(_busyIndicator,new LinearLayout.LayoutParams(-1,Dp(4)));
             if(_faultScreen)
             {
-                AddText(_health?T("Vehicle health check","Комплексная проверка"):_scopedGroups!=null?string.Join(" / ",_scopedGroups.Select(BavarianScanCatalog.Module)):_serviceScreen?T("Service · DDE / EGS","Сервис · DDE / EGS"):_fullScan?T("Vehicle scan · E60","Диагностика автомобиля · E60"):T("Fault codes · DDE / EGS","Ошибки · DDE / EGS"),26);
-                AddText(_health?T("Read-only fault scan and available battery, mileage, CBS and injector records. Not a complete safety or health assessment.","Чтение ошибок и доступных данных АКБ, пробега, CBS и форсунок. Не является полной оценкой исправности или безопасности."):_scopedGroups!=null?T("Read-only fault memory for selected systems.","Чтение памяти ошибок выбранных систем."):_smartScan?T("Automatic: VIN-matched profile, otherwise all 24 candidate groups. Park safely, ignition on.","Авто: профиль VIN, иначе все 24 группы-кандидата. Стоянка, зажигание включено."):_fullScan?T("Full read-only scan of 24 candidate ECU groups. Groups may overlap; non-response does not prove absence. Park safely, ignition on.","Чтение 24 групп-кандидатов ECU. Группы могут пересекаться; отсутствие ответа не доказывает отсутствие блока. Стоянка, зажигание включено."):T("Read-only scan of engine and transmission. Park safely, ignition on.","Чтение двигателя и АКПП без записи. Автомобиль должен стоять, зажигание включено."),15);
+                AddText(_health?T("Vehicle health check","Комплексная проверка"):_scopedGroups!=null?string.Join(" / ",_scopedGroups.Select(BavarianScanCatalog.Module)):_serviceScreen?T("Fault memory actions","Действия с ошибками"):_fullScan?T("Automatic diagnostics","Автоматическая диагностика"):T("Quick diagnostics","Быстрая диагностика"),26);
+                AddText(_serviceScreen?T("Read DDE + EGS before clearing.","Перед удалением прочитайте DDE + EGS."):_health?T("Faults and service data · read only","Ошибки и сервисные данные · только чтение"):_scopedGroups!=null?T("Selected ECU groups · read only","Выбранные группы ECU · только чтение"):_fullScan?T("All 24 candidate groups · ignition on","Все 24 группы-кандидата · зажигание включено"):T("DDE / EGS · ignition on","DDE / EGS · зажигание включено"),13);
                 _state=AddText("",15);
                 _permission=AddButton(T("Check USB / grant permission","Проверить USB / разрешение"),(s,e)=>RequestUsb());
-                _readDetails=new CheckBox(this){Text=T("Extra fault details · DDE/EGS (test)","Подробности ошибок · DDE/EGS (тест)")};
-                BavarianUi.Checkbox(_readDetails);_body.AddView(_readDetails);
-                _scanAll=AddButton(_health?T("Start check","Начать проверку"):_scopedGroups!=null?T("Read faults","Прочитать ошибки"):_fullScan?T("Scan vehicle","Сканировать автомобиль"):T("Scan DDE + EGS","Прочитать DDE + EGS"),async(s,e)=>await ScanFaultsAsync());
+                _readDetails=new CheckBox(this){Text=T("Extra DDE / EGS details","Подробности DDE / EGS")};
+                BavarianUi.Checkbox(_readDetails);_body.AddView(_readDetails);if(_serviceScreen)_readDetails.Visibility=ViewStates.Gone;
+                _scanAll=AddButton(_health?T("Start check","Начать проверку"):_scopedGroups!=null?T("Read faults","Прочитать ошибки"):_fullScan?T("Start diagnostics","Начать диагностику"):T("Read DDE + EGS","Прочитать DDE + EGS"),async(s,e)=>await ScanFaultsAsync());
                 BavarianUi.Style(_scanAll,true);
                 _cancelScan=AddButton(T("Stop request","Остановить запрос"),(s,e)=>_cancel?.Cancel());
                 _retryScan=AddButton(T("Retry unconfirmed groups","Повторить неподтверждённые группы"),async(s,e)=>{var unconfirmed=_faultPanel.UnconfirmedModules();var retry=(_lastScanTargets??Array.Empty<string>()).Where(g=>unconfirmed.Contains(BavarianScanCatalog.Module(g))).ToArray();if(retry.Length>0)await ScanFaultsAsync(retry);});_retryScan.Visibility=ViewStates.Gone;
@@ -174,9 +174,10 @@ namespace BmwDeepObd
                 _clearEgs=AddButton(T("Clear EGS fault memory","Удалить ошибки EGS"),(s,e)=>ConfirmClear("d_egs.grp"));
                 _historyButton=AddButton(T("Scan history","История диагностики"),(s,e)=>ShowHistory());
                 var share=AddButton(T("Share developer report","Поделиться инженерным отчётом"),(s,e)=>ShareReport());
-                _milButton.Visibility=_historyButton.Visibility=share.Visibility=ViewStates.Gone;
+                _historyButton.Visibility=share.Visibility=ViewStates.Gone;
+                _milText.Visibility=_milButton.Visibility=_serviceScreen?ViewStates.Visible:ViewStates.Gone;
                 _clearDde.Visibility=_clearEgs.Visibility=ViewStates.Gone;
-                _clearHint=AddText(T("Read DDE and EGS first. Clearing is only available for verified DDE/EGS over USB.","Сначала прочитайте DDE и EGS. Удаление доступно только для подтверждённых DDE/EGS через USB."),12);
+                _clearHint=AddText("",12);
                 _actions=AddButton(T("More actions  ···","Действия  ···"),(s,e)=>ShowFaultActions());
                 _poll=new Java.Lang.Runnable(()=>{if(!_visible)return;Refresh();_handler.PostDelayed(_poll,1000);});
                 Refresh();
@@ -325,9 +326,9 @@ namespace BmwDeepObd
                 _milButton.Enabled=_serviceScreen&&!_busy&&permitted;
                 _clearDde.Enabled=!_busy&&permitted&&!BavarianConnection.IsBluetooth(this)&&_scanIdentities.ContainsKey("d_motor.grp");
                 _clearEgs.Enabled=!_busy&&permitted&&!BavarianConnection.IsBluetooth(this)&&_scanIdentities.ContainsKey("d_egs.grp")&&_scanIdentities.ContainsKey("d_motor.grp");
-                _clearDde.Visibility=!_busy&&(_scopedGroups==null||_scopedGroups.Contains("d_motor.grp"))?ViewStates.Visible:ViewStates.Gone;
-                _clearEgs.Visibility=!_busy&&(_scopedGroups==null||_scopedGroups.Contains("d_egs.grp"))?ViewStates.Visible:ViewStates.Gone;
-                if(_clearHint!=null){_clearHint.Visibility=!_busy&&(_clearDde.Visibility==ViewStates.Visible||_clearEgs.Visibility==ViewStates.Visible)?ViewStates.Visible:ViewStates.Gone;_clearHint.Text=BavarianConnection.IsBluetooth(this)?T("Bluetooth is read-only.","Bluetooth: только чтение."):_scopedGroups!=null&&_scopedGroups.Contains("d_egs.grp")&&!_scanIdentities.ContainsKey("d_motor.grp")?T("To clear EGS, run the DDE + EGS scan first (engine-stop safety check).","Для удаления EGS сначала выполните чтение DDE + EGS (проверка остановки двигателя)."):T("A fresh scan is required. Fault history is saved before clearing; ignition on, engine off.","Нужно свежее чтение. История сохраняется до удаления; зажигание включено, двигатель заглушён.");}
+                _clearDde.Visibility=_clearDde.Enabled&&(_scopedGroups==null||_scopedGroups.Contains("d_motor.grp"))?ViewStates.Visible:ViewStates.Gone;
+                _clearEgs.Visibility=_clearEgs.Enabled&&(_scopedGroups==null||_scopedGroups.Contains("d_egs.grp"))?ViewStates.Visible:ViewStates.Gone;
+                if(_clearHint!=null){_clearHint.Visibility=!_busy&&(_clearDde.Visibility==ViewStates.Visible||_clearEgs.Visibility==ViewStates.Visible)?ViewStates.Visible:ViewStates.Gone;_clearHint.Text=T("Engine off · ignition on · backup before clearing","Двигатель заглушён · зажигание включено · резервная копия");}
                 _historyButton.Enabled=!_busy;
                 if(!_busy)_state.Text=permitted?(BavarianConnection.IsBluetooth(this)?T("● Bluetooth selected · experimental","● Bluetooth выбран · тест"):T("● Adapter connected · ready to scan","● Адаптер подключён · можно читать")):T("○ Not connected · Home","○ Нет подключения · Главная");
                 return;
@@ -446,7 +447,7 @@ namespace BmwDeepObd
             Refresh();_output.Text=T("Reading modules...","Чтение блоков...");
             try
             {
-                if(retryTargets!=null||!targets.Contains("d_cas.grp")||_smartScan)
+                if(retryTargets!=null||!targets.Contains("d_cas.grp"))
                 {
                     _output.Text=T("Checking current VIN and saved discovery profile…","Проверка VIN и сохранённой конфигурации…");
                     try
@@ -454,22 +455,11 @@ namespace BmwDeepObd
                         using var preflight=CancellationTokenSource.CreateLinkedTokenSource(token);preflight.CancelAfter(TimeSpan.FromSeconds(20));
                         var cas=await Task.Run(()=>Execute(manager,device.DeviceName,"d_cas.grp",new[]{"IDENT"},null,null,preflight.Token,false,null,null,false,true));
                         ObserveVin(cas.Vin);
-                        if(_smartScan&&retryTargets==null&&BavarianScanSnapshot.ValidVin(cas.Vin))
-                        {
-                            var profile=DiscoveryProfile(cas.Vin);
-                            if(profile.GetBoolean("saved",false)&&profile.GetBoolean("complete",false))
-                            {
-                                targets=BavarianScanCatalog.DiscoveryGroups.Where(g=>profile.GetString("observed_"+g,"")=="responded"||profile.GetBoolean("ever_"+g,false)||(profile.GetString("owner_"+g,"")=="expected"||profile.GetString("owner_"+g,"")=="retrofit")||(BavarianScanCatalog.AllGroups.Contains(g)&&profile.GetString("owner_"+g,"")!="absent")).ToArray();
-                                if(targets.Length>0)_scanProfileNote=T("VIN-matched saved profile; not a new discovery.","Профиль подтверждён по VIN; это не новый поиск оборудования.");
-                                else targets=BavarianScanCatalog.DiscoveryGroups;
-                            }
-                        }
+
                     }
                     catch(Exception ex){Log("SMART PROFILE UNAVAILABLE "+Describe(ex));}
                     if(token.IsCancellationRequested)incomplete=true;
-                    if(_smartScan&&retryTargets==null){if(string.IsNullOrEmpty(_scanProfileNote))_scanProfileNote=T("No matching VIN profile; full 24-group scan used.","Нет подходящего профиля VIN; выполнен полный опрос 24 групп.");
-                    _lastScanTargets=targets.ToArray();
-                    _faultPanel.BeginScan(targets.Select(BavarianScanCatalog.Module).ToArray());}
+
                 }
                 if(retryTargets!=null)
                 {
@@ -478,6 +468,7 @@ namespace BmwDeepObd
                     if(!mergedRetry){_lastScanTargets=targets.ToArray();_lastScanVin=null;_faultPanel.BeginScan(targets.Select(BavarianScanCatalog.Module).ToArray());}
                     _scanProfileNote=mergedRetry?T("Retry merged with same-VIN session; each group retains its reading time.","Повтор объединён с сессией того же VIN; время чтения каждого блока сохранено."):T("Separate retry; previous VIN could not be verified.","Отдельный повтор: предыдущий VIN не подтверждён.");
                 }
+                if(_smartScan&&retryTargets==null)_scanProfileNote=T("All 24 candidate groups attempted unless interrupted; non-response is not proof of absence.","Опрос всех 24 групп-кандидатов, если не прерван; отсутствие ответа не доказывает отсутствие блока.");
                 foreach(string group in targets)
                 {
                     if(token.IsCancellationRequested||vinConflict)break;
