@@ -30,6 +30,23 @@ namespace BmwDeepObd
         private readonly TextView[] _counts=new TextView[3];
         private readonly LinearLayout _countRow;
         private string[] _planned=Array.Empty<string>();
+        private readonly Android.OS.Handler _renderHandler=new Android.OS.Handler(Android.OS.Looper.MainLooper);
+        private Java.Lang.Runnable _pendingRender;
+        private int _visibleLimit=40;
+        private const int PageSize=40;
+        private void ScheduleRender(bool reset=false)
+        {
+            if(reset)_visibleLimit=PageSize;
+            if(_pendingRender!=null){_renderHandler.RemoveCallbacks(_pendingRender);_pendingRender.Dispose();}
+            _pendingRender=new Java.Lang.Runnable(()=>{var pending=_pendingRender;_pendingRender=null;Render();pending?.Dispose();});
+            _renderHandler.PostDelayed(_pendingRender,150);
+        }
+        protected override void OnDetachedFromWindow()
+        {
+            if(_pendingRender!=null){_renderHandler.RemoveCallbacks(_pendingRender);_pendingRender.Dispose();_pendingRender=null;}
+            base.OnDetachedFromWindow();
+        }
+        protected override void OnAttachedToWindow(){base.OnAttachedToWindow();Render();}
         private string T(string en,string ru)=>_ru?ru:en;
         private int Dp(int n)=>(int)(n*Resources.DisplayMetrics.Density+0.5f);
         public BavarianFaultPanel(Context context,bool ru):base(context)
@@ -53,7 +70,7 @@ namespace BmwDeepObd
             _search=new EditText(context){Hint=T("Search code, name or module","Поиск кода, названия или блока")};_search.SetSingleLine(true);AddView(_search);
             _moduleStatus=new CheckBox(context){Text=T("Show module status and technical details","Показать статус блоков и технические данные")};BavarianUi.Checkbox(_moduleStatus);AddView(_moduleStatus);
             _cards=new LinearLayout(context){Orientation=Orientation.Vertical};AddView(_cards);
-            _filter.ItemSelected+=(s,e)=>Render();_moduleFilter.ItemSelected+=(s,e)=>Render();_search.TextChanged+=(s,e)=>Render();_moduleStatus.CheckedChange+=(s,e)=>Render();
+            _filter.ItemSelected+=(s,e)=>ScheduleRender(true);_moduleFilter.ItemSelected+=(s,e)=>ScheduleRender(true);_search.TextChanged+=(s,e)=>ScheduleRender(true);_moduleStatus.CheckedChange+=(s,e)=>ScheduleRender();
         }
         private TextView TextLine(LinearLayout parent,string text,int size)
         {
@@ -67,16 +84,16 @@ namespace BmwDeepObd
             var adapter=new ArrayAdapter<string>(Context,Android.Resource.Layout.SimpleSpinnerItem,labels);
             adapter.SetDropDownViewResource(Android.Resource.Layout.SimpleSpinnerDropDownItem);_moduleFilter.Adapter=adapter;
         }
-        public void BeginScan(string[] modules){_planned=modules.ToArray();_results.Clear();UpdateModules();Render();}
+        public void BeginScan(string[] modules){_planned=modules.ToArray();_results.Clear();_visibleLimit=PageSize;UpdateModules();Render();}
         internal string[] UnconfirmedModules()=>_planned.Where(p=>!_results.Any(m=>m.Module==p&&m.Records!=null)).Distinct().ToArray();
         public void AddFailure(string module,string error)
-        {_results.RemoveAll(m=>m.Module==module);_results.Add(new ModuleResult{Module=module,Error=error,ReadAt=DateTimeOffset.Now.ToString("o")});Render();}
+        {_results.RemoveAll(m=>m.Module==module);_results.Add(new ModuleResult{Module=module,Error=error,ReadAt=DateTimeOffset.Now.ToString("o")});ScheduleRender();}
         internal static List<Dictionary<string,string>> ParseRecords(List<Dictionary<string,string>> rows)=>BavarianFaultRecords.Parse(rows);
         public void AddResult(string module,string variant,List<Dictionary<string,string>> rows,Dictionary<int,List<Dictionary<string,string>>> details=null,string vin=null,string note=null,string identity=null)
         {
             if(rows==null){AddFailure(module,T("No fault response","Ответ памяти ошибок отсутствует"));return;}
             var parsed=ParseRecords(rows);
-            _results.RemoveAll(m=>m.Module==module);_results.Add(new ModuleResult{Module=module,Variant=variant,Records=parsed,Raw=rows,Identity=identity,Comparable=BavarianFaultRecords.Comparable(rows,parsed),ReadAt=DateTimeOffset.Now.ToString("o"),Details=details,Vin=vin,ExtraNote=note});Render();
+            _results.RemoveAll(m=>m.Module==module);_results.Add(new ModuleResult{Module=module,Variant=variant,Records=parsed,Raw=rows,Identity=identity,Comparable=BavarianFaultRecords.Comparable(rows,parsed),ReadAt=DateTimeOffset.Now.ToString("o"),Details=details,Vin=vin,ExtraNote=note});ScheduleRender();
         }
         internal int ReadGroupCount=>_results.Count(m=>m.Records!=null);
         internal int PlannedGroupCount=>_planned.Length;
@@ -157,7 +174,7 @@ namespace BmwDeepObd
             _counts[2].Text=any?records.Count(f=>State(f)!="35"&&State(f)!="33").ToString():"—";
             _summary.Text=T("Groups read: ","Групп прочитано: ")+_results.Count(m=>m.Records!=null)+"/"+_planned.Length+" · "+T("Failed / unconfirmed: ","Не прочитано / не подтверждено: ")+(_planned.Length-ReadGroupCount)+"\n"+T("Counts reflect module/search filters, before status filter. Groups may overlap.","Счётчики учитывают блок и поиск, до фильтра статуса. Группы могут пересекаться.");
             if(_moduleStatus.Checked)foreach(string planned in _planned.Where(p=>(selected==null||p==selected)&&!_results.Any(m=>m.Module==p)))TextLine(_cards,planned+" · "+T("Not read yet","Не прочитан"),13);
-            int shown=0;
+            int shown=0,rendered=0;
             foreach(var m in _results)
             {
                 if(selected!=null&&m.Module!=selected)continue;
@@ -174,6 +191,8 @@ namespace BmwDeepObd
                 if(_moduleStatus.Checked&&visible.Count==0)TextLine(_cards,T("No records matching filter.","Нет записей по фильтру."),14);
                 foreach(var f in visible)
                 {
+                    if(rendered>=_visibleLimit)break;
+                    rendered++;
                     string code=Code(f),state=State(f);
                     var card=new LinearLayout(Context){Orientation=Orientation.Vertical};
                     card.SetPadding(Dp(12),Dp(10),Dp(12),Dp(10));card.Background=BavarianUi.Shape(Context,BavarianUi.Surface);
@@ -189,6 +208,10 @@ namespace BmwDeepObd
                         TextLine(card,T("May request a warning lamp; actual MIL state not measured.","Может вызвать контрольную лампу; фактическое состояние MIL не измерено."),13).SetTextColor(BavarianUi.Warning);
                     var details=new Button(Context){Text=T("Details  ›","Подробнее  ›")};BavarianUi.Style(details);card.AddView(details);
                     var expanded=new LinearLayout(Context){Orientation=Orientation.Vertical,Visibility=ViewStates.Gone};card.AddView(expanded);
+                    bool populated=false;
+                    void PopulateDetails()
+                    {
+                    if(populated)return;populated=true;
                     string original=string.Join("\n",f.Select(k=>k.Key+": "+k.Value));
                     if(state=="")TextLine(expanded,Get(f,"F_VORHANDEN_TEXT"),13).SetTextColor(BavarianUi.Muted);
                     if(int.TryParse(Get(f,"F_ORT_NR"),NumberStyles.Integer,CultureInfo.InvariantCulture,out int codeNum)&&m.Details!=null&&m.Details.TryGetValue(codeNum,out var more)&&more.Count==1)
@@ -204,9 +227,11 @@ namespace BmwDeepObd
                     }
                     BavarianUi.Action(expanded,T("Raw ECU data","Исходные данные ECU"),(s,e)=>new AndroidX.AppCompat.App.AlertDialog.Builder(Context).SetTitle(m.Module+" · "+code)
                         .SetMessage(original).SetPositiveButton("OK",(d,a)=>{}).Show());
-                    details.Click+=(s,e)=>{BavarianUi.Feedback(details);bool open=expanded.Visibility!=ViewStates.Visible;expanded.Visibility=open?ViewStates.Visible:ViewStates.Gone;details.Text=open?T("Hide details","Скрыть подробности"):T("Details  ›","Подробнее  ›");};
+                    }
+                    details.Click+=(s,e)=>{BavarianUi.Feedback(details);bool open=expanded.Visibility!=ViewStates.Visible;if(open)PopulateDetails();expanded.Visibility=open?ViewStates.Visible:ViewStates.Gone;details.Text=open?T("Hide details","Скрыть подробности"):T("Details  ›","Подробнее  ›");};
                 }
             }
+            if(shown>rendered)BavarianUi.Action(_cards,T("Show more records","Показать ещё записи")+" ("+rendered+"/"+shown+")",(s,e)=>{_visibleLimit+=PageSize;Render();});
             if(shown==0)TextLine(_cards,_planned.Length==0?T("Start a scan to see fault records.","Начните сканирование для просмотра ошибок."):T("No matching recognized records. Check module coverage above; this does not prove a fault-free vehicle.","Нет распознанных записей по фильтру. Проверьте охват блоков выше; это не доказывает отсутствие неисправностей."),14);
         }
     }
