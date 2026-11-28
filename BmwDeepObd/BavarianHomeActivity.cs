@@ -135,7 +135,7 @@ namespace BmwDeepObd
                 Section(T("General","Общие"));
                 Route(T("Language","Язык"),_ru?"Русский":"English",()=>new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle("Language / Язык").SetSingleChoiceItems(new[]{"English","Русский"},_ru?1:0,(d,a)=>{BavarianLanguage.SetRussian(this,a.Which==1);_ru=a.Which==1;(d as IDialogInterface)?.Dismiss();Render();}).Show(),false);
                 Route(T("Connection type","Тип подключения"),BavarianConnection.IsBluetooth(this)?"Bluetooth · experimental":"K+DCAN",ChooseAdapter,false);
-                Route(T("Connection log","Журнал соединения"),T("Local event history","Локальная история"),()=>new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Connection log","Журнал соединения")).SetMessage(BavarianConnection.History(this)).SetPositiveButton("OK",(d,a)=>{}).Show(),false);
+                Route(T("Connection log","Журнал соединения"),T("Last 5 events","Последние 5 событий"),()=>new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Connection log","Журнал соединения")).SetMessage(BavarianConnection.History(this)).SetPositiveButton("OK",(d,a)=>{}).Show(),false);
                 Route(T("Animations","Анимации"),GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetBoolean("animations",false)?T("Enabled","Включены"):T("Disabled","Выключены"),()=>{var p=GetSharedPreferences("bavarian_home",FileCreationMode.Private);p.Edit().PutBoolean("animations",!p.GetBoolean("animations",false)).Apply();Render(false);},false);
                 Route(T("Home widgets","Карточки главной"),T("Show or hide saved values","Показать или скрыть данные"),()=>{var p=GetSharedPreferences("bavarian_home",FileCreationMode.Private);p.Edit().PutBoolean("metrics",!p.GetBoolean("metrics",true)).Apply();Render();},false);
                 Route(T("Backup & restore","Резервная копия"),T("Local settings, profile and reports","Локальные настройки, профиль и отчёты"),()=>StartActivity(new Intent(this,typeof(BavarianBackupActivity))),false);
@@ -171,7 +171,7 @@ namespace BmwDeepObd
         {
             var p=GetSharedPreferences("bavarian_home",FileCreationMode.Private);
             bool enabled=p.GetBoolean(key,fallback);
-            Route(label,enabled?T("Enabled","Включено"):T("Disabled","Выключено"),()=>{p.Edit().PutBoolean(key,!enabled).Apply();Render(false);},false);
+            Route(label,enabled?T("Enabled","Включено"):T("Disabled","Выключено"),()=>{p.Edit().PutBoolean(key,!enabled).Apply();if(key=="haptics"&&!enabled)BavarianUi.Feedback(_body);Render(false);},false);
         }
         private string SystemName(string id)=>id switch
         {
