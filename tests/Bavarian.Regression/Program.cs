@@ -39,7 +39,7 @@ Check(BavarianVehicleOrder.ParseText("E60#1905*NC71%475&LCSW$205")==null,"invali
 Check(BavarianVehicleOrder.ParseText("E60#0905*NC71%475&LCSW$205$205")==null,"duplicate FA option rejected");
 const string vin="WBANC71000A123456";
 Check(BavarianScanSnapshot.ValidVin(vin)&&!BavarianScanSnapshot.ValidVin("INVALID"),"VIN shape");
-BavarianScanSnapshot.ScanGroup G(string module,string variant,bool read,params string[] codes)=>new(){Module=module,Variant=variant,Read=read,Comparable=read,Codes=codes};
+BavarianScanSnapshot.ScanGroup G(string module,string variant,bool read,params string[] codes)=>new(){Module=module,Variant=variant,Read=read,Comparable=read,Identity=read?new string('A',64):null,Codes=codes};
 var a=new BavarianScanSnapshot{Vin=vin,Time="A",Groups=new[]{G("DDE","d50m57e0.prg",true,"4501","4548"),G("EGS","gs19a.prg",true,"5150")}};
 var b=new BavarianScanSnapshot{Vin=vin,Time="B",Groups=new[]{G("DDE","d50m57e0.prg",true,"4501","4521"),G("EGS",null,false)}};
 var report=string.Join("\n",BavarianScanSnapshot.Compare(a,b,false));
@@ -72,4 +72,16 @@ Check(BavarianVehicleOrder.HexStream("0xA1")==null&&BavarianVehicleOrder.HexStre
 var faRows=new List<Dictionary<string,string>>{new(){["JOB_STATUS"]="OKAY",["BR"]="E60",["C_DATE"]="0905",["C_TYP"]="NC71",["STANDARD_FA"]="E60#0905*NC71%475&LCSW$205$522",["SA_ANZ"]="2",["SA_001"]="205",["SA_002"]="522"}};
 Check(BavarianVehicleOrder.ParseDecoded(faRows)?.Options.SequenceEqual(new[]{"205","522"})==true,"synthetic FA decoded output");
 faRows[0]["SA_ANZ"]="3";Check(BavarianVehicleOrder.ParseDecoded(faRows)==null,"FA count mismatch rejected");
+b.Groups[0].Identity=new string('B',64);
+Check(string.Join("\n",BavarianScanSnapshot.Compare(a,b,false)).Contains("IDENT changed or missing"),"same variant but changed IDENT not compared");
+b.Groups[0].Identity=null;
+Check(string.Join("\n",BavarianScanSnapshot.Compare(a,b,false)).Contains("IDENT changed or missing"),"legacy missing IDENT not compared");
+Check(BavarianDiagnosticAccuracy.SameIdentity(new string('A',64),new string('a',64))&&!BavarianDiagnosticAccuracy.SameIdentity(new string('Z',64),new string('Z',64)),"identity hash shape");
+var conflict=Fault("450100","33");conflict["F_ORT_NR"]=Convert.ToInt32("4548",16).ToString(System.Globalization.CultureInfo.InvariantCulture);
+Check(BavarianFaultRecords.Code(conflict)=="","conflicting code fields not interpreted");
+Check(!BavarianFaultRecords.Comparable(new(){Fault("450100","33"),Fault("450100","35")},new(){Fault("450100","33"),Fault("450100","35")}),"mixed duplicate status not comparable");
+Check(BavarianDiagnosticAccuracy.OptionLabel("205",false)=="Automatic gearbox"&&BavarianDiagnosticAccuracy.OptionLabel("205",true)=="Автоматическая коробка","E60 equipment labels");
+Check(BavarianDiagnosticAccuracy.OptionLabel("ZZZ",false)=="Description not verified","unknown option not invented");
+Check(BavarianDiagnosticAccuracy.ValidNumeric("75","%","%",0,100,out var soc)&&soc==75,"verified numeric value");
+Check(!BavarianDiagnosticAccuracy.ValidNumeric("101","%","%",0,100,out _)&&!BavarianDiagnosticAccuracy.ValidNumeric("75","Ah","%",0,100,out _)&&!BavarianDiagnosticAccuracy.ValidNumeric("NaN","%","%",0,100,out _),"invalid battery values rejected");
 Console.WriteLine($"{count} checks passed.");
