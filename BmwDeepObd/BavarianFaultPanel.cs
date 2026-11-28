@@ -124,12 +124,12 @@ namespace BmwDeepObd
             if(m.Variant=="d50m57e0.prg"&&Get(f,"F_VERSION")=="2")
                 switch(code)
                 {
-                    case "4501":return T("EGR control deviation — air mass too high","EGR — отклонение регулирования, масса воздуха слишком высокая");
-                    case "4587":return T("Fuel filter — clogged","Топливный фильтр — засорение");
+                    case "4501":return T("EGR control deviation","EGR — отклонение регулирования");
+                    case "4587":return T("Fuel filter fault record","Запись неисправности топливного фильтра");
                     case "4548":return T("Power management — closed-circuit current","Энергоменеджмент — ток покоя");
-                    case "41AB":return T("Boost pressure too low / implausible","Давление наддува слишком низкое / неправдоподобное");
-                    case "3F57":return T("Boost actuator fault or overheating","Регулятор наддува — неисправность или перегрев");
-                    case "4521":return T("Boost control deviation — pressure too high","Отклонение регулирования наддува — давление слишком высокое");
+                    case "41AB":return T("Boost pressure plausibility","Правдоподобность давления наддува");
+                    case "3F57":return T("Boost actuator fault record","Запись неисправности регулятора наддува");
+                    case "4521":return T("Boost control deviation","Отклонение регулирования наддува");
                 }
             if(m.Variant=="gs19a.prg"&&Get(f,"F_VERSION")=="2"&&code=="5150")return T("Trailer module CAN message missing","Отсутствует CAN-сообщение от модуля прицепа");
             string original=string.Join(" · ",new[]{Get(f,"F_ORT_TEXT"),Get(f,"F_SYMPTOM_TEXT")}.Where(x=>!string.IsNullOrWhiteSpace(x)));
@@ -183,6 +183,7 @@ namespace BmwDeepObd
                     var status=TextLine(card,Status(state),13);
                     status.SetTextColor(state=="35"?BavarianUi.Danger:state=="33"?BavarianUi.Warning:BavarianUi.Muted);
                     TextLine(card,Description(m,code,f),16).SetTextColor(BavarianUi.White);
+                    if(!string.IsNullOrWhiteSpace(Get(f,"F_SYMPTOM_TEXT")))TextLine(card,T("ECU symptom: ","Симптом ECU: ")+Get(f,"F_SYMPTOM_TEXT"),12).SetTextColor(BavarianUi.Muted);
                     TextLine(card,m.ReadAt??"",11).SetTextColor(BavarianUi.Muted);
                     if(Get(f,"F_VERSION")=="2"&&Get(f,"F_WARNUNG_NR")=="49")
                         TextLine(card,T("May request a warning lamp; actual MIL state not measured.","Может вызвать контрольную лампу; фактическое состояние MIL не измерено."),13).SetTextColor(BavarianUi.Warning);
