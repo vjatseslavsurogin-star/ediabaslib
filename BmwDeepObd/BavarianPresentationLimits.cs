@@ -1,9 +1,13 @@
 #if BAVARIAN_USB_BASELINE
 using System;
+using System.Collections.Generic;
+using System.Linq;
 namespace BmwDeepObd
 {
     internal static class BavarianPresentationLimits
     {
+        internal const int ConnectionHistoryLimit=5;
+        internal static string[] RecentConnectionEvents(IEnumerable<string> lines)=>lines.Where(x=>!string.IsNullOrWhiteSpace(x)).TakeLast(ConnectionHistoryLimit).ToArray();
         internal const int FaultPage=40;
         internal const int ReportPreview=24000;
         internal static int NextLimit(int current,int total)
