@@ -44,8 +44,19 @@ namespace BmwDeepObd
         }
         internal static void Feedback(View v)
         {
-            if(v.Context.GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetBoolean("haptics",false))
-                v.PerformHapticFeedback(FeedbackConstants.VirtualKey);
+            if(!v.Context.GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetBoolean("haptics",false))return;
+            try
+            {
+                v.HapticFeedbackEnabled=true;
+                if(v.PerformHapticFeedback(FeedbackConstants.VirtualKey))return;
+                // Explicit app opt-in: short fallback pulse if native tap feedback is unavailable.
+                var vibrator=v.Context.GetSystemService(Context.VibratorService) as Android.OS.Vibrator;
+                if(vibrator==null||!vibrator.HasVibrator)return;
+                if(OperatingSystem.IsAndroidVersionAtLeast(26))
+                    vibrator.Vibrate(Android.OS.VibrationEffect.CreateOneShot(25,Android.OS.VibrationEffect.DefaultAmplitude));
+                else vibrator.Vibrate(25L);
+            }
+            catch(Exception){} 
         }
         internal static int Dp(Context c,int n)=>(int)(n*c.Resources.DisplayMetrics.Density+0.5f);
         internal static GradientDrawable Shape(Context c,Color color,int radius=14)
