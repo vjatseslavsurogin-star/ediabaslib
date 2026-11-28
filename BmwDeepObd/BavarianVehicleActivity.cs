@@ -170,8 +170,8 @@ namespace BmwDeepObd
                 if(!_serviceScreen)_body.AddView(_faultPanel);
                 _milText=AddText(T("MIL: not read","Check Engine: не считан"),16);
                 _milButton=AddButton(T("Read MIL · OBD Mode 01","Читать Check Engine · OBD Mode 01"),async(s,e)=>await ReadMilAsync());
-                _clearDde=AddButton(T("Clear DDE fault memory","Удалить ошибки DDE"),(s,e)=>ConfirmClear("d_motor.grp"));
-                _clearEgs=AddButton(T("Clear EGS fault memory","Удалить ошибки EGS"),(s,e)=>ConfirmClear("d_egs.grp"));
+                _clearDde=AddButton(T("Clear faults","Удалить ошибки"),(s,e)=>ConfirmClear("d_motor.grp"));
+                _clearEgs=AddButton(T("Clear faults","Удалить ошибки"),(s,e)=>ConfirmClear("d_egs.grp"));
                 _historyButton=AddButton(T("Scan history","История диагностики"),(s,e)=>ShowHistory());
                 var share=AddButton(T("Share developer report","Поделиться инженерным отчётом"),(s,e)=>ShareReport());
                 _historyButton.Visibility=share.Visibility=ViewStates.Gone;
@@ -328,7 +328,8 @@ namespace BmwDeepObd
                 _clearDde.Enabled=!_busy&&permitted&&!BavarianConnection.IsBluetooth(this)&&_scanIdentities.ContainsKey("d_motor.grp");
                 _clearEgs.Enabled=!_busy&&permitted&&!BavarianConnection.IsBluetooth(this)&&_scanIdentities.ContainsKey("d_egs.grp")&&_scanIdentities.ContainsKey("d_motor.grp");
                 _clearDde.Visibility=_clearDde.Enabled&&(_scopedGroups==null||_scopedGroups.Contains("d_motor.grp"))?ViewStates.Visible:ViewStates.Gone;
-                _clearEgs.Visibility=_clearEgs.Enabled&&(_scopedGroups==null||_scopedGroups.Contains("d_egs.grp"))?ViewStates.Visible:ViewStates.Gone;
+                _clearEgs.Visibility=ViewStates.Gone;
+                if(_clearEgs.Enabled&&(_scopedGroups==null||_scopedGroups.Contains("d_egs.grp"))){_clearDde.Enabled=true;_clearDde.Visibility=ViewStates.Visible;}
                 if(_clearHint!=null){_clearHint.Visibility=!_busy&&(_clearDde.Visibility==ViewStates.Visible||_clearEgs.Visibility==ViewStates.Visible)?ViewStates.Visible:ViewStates.Gone;_clearHint.Text=T("Engine off · ignition on · backup before clearing","Двигатель заглушён · зажигание включено · резервная копия");}
                 _historyButton.Enabled=!_busy;
                 if(!_busy)_state.Text=permitted?(BavarianConnection.IsBluetooth(this)?T("● Bluetooth selected · experimental","● Bluetooth выбран · тест"):T("● Adapter connected · ready to scan","● Адаптер подключён · можно читать")):T("○ Not connected · Home","○ Нет подключения · Главная");
@@ -358,7 +359,6 @@ namespace BmwDeepObd
             void Add(Button button,Action action){if(button.Enabled&&button.Visibility!=ViewStates.Visible){labels.Add(button.Text);actions.Add(action);}}
             Add(_milButton,async()=>await ReadMilAsync());
             Add(_clearDde,()=>ConfirmClear("d_motor.grp"));
-            Add(_clearEgs,()=>ConfirmClear("d_egs.grp"));
             Add(_historyButton,ShowHistory);
             var unconfirmed=_faultPanel.UnconfirmedModules();
             var retry=(_lastScanTargets??Array.Empty<string>()).Where(g=>unconfirmed.Contains(BavarianScanCatalog.Module(g))).ToArray();
@@ -686,18 +686,31 @@ namespace BmwDeepObd
         }
         private void ConfirmClear(string group)
         {
-            if(_busy||!_scanIdentities.TryGetValue(group,out var ident)||!_scanIdentities.ContainsKey("d_motor.grp")||BavarianConnection.IsBluetooth(this))return;
-            string module=BavarianScanCatalog.Module(group);
-            new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Clear faults · ","Удалить ошибки · ")+module)
-                .SetMessage(T("Park, ignition ON, engine OFF. Clearing removes fault history and freeze-frame; DDE readiness may reset. Fix causes first. The current memory is saved locally before clearing. This is not a repair.","Стоянка, зажигание включено, двигатель заглушен. Удаляются ошибки и стоп-кадры; готовность OBD DDE может сброситься. Сначала устраните причину. Перед удалением память сохраняется локально. Это не ремонт."))
+            if(_busy||BavarianConnection.IsBluetooth(this)||!_scanIdentities.TryGetValue("d_motor.grp",out var engine))return;
+            var groups=new[]{"d_motor.grp","d_egs.grp"}.Where(g=>_scanIdentities.ContainsKey(g)&&(_scopedGroups==null||_scopedGroups.Contains(g))).ToArray();
+            if(groups.Length==0)return;
+            var selected=groups.Select(g=>true).ToArray();
+            new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Clear faults","Удалить ошибки"))
+                .SetMultiChoiceItems(groups.Select(g=>BavarianScanCatalog.Module(g)).ToArray(),selected,(d,a)=>selected[a.Which]=a.IsChecked)
                 .SetNegativeButton(T("Cancel","Отмена"),(d,a)=>{})
-                .SetPositiveButton(T("Clear this ECU","Удалить в этом блоке"),async(d,a)=>await ClearModuleAsync(group,ident.Variant,ident.Identity)).Show();
+                .SetPositiveButton(T("Continue","Продолжить"),(d,a)=>{
+                    var targets=groups.Where((g,i)=>selected[i]).ToArray();
+                    if(targets.Length==0)return;
+                    new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Confirm clearing","Подтвердите удаление"))
+                        .SetMessage(T("Park, ignition ON, engine OFF. Fault history and freeze-frame will be erased; OBD readiness may reset. Backup and reread each ECU.","Стоянка, зажигание включено, двигатель заглушён. Ошибки и стоп-кадры удаляются; готовность OBD может сброситься. Каждый ECU сохраняется и перечитывается."))
+                        .SetNegativeButton(T("Cancel","Отмена"),(x,y)=>{})
+                        .SetPositiveButton(T("Clear","Удалить"),async(x,y)=>{
+                            foreach(var target in targets){
+                                if(!_scanIdentities.TryGetValue(target,out var ident)||!await ClearModuleAsync(target,ident.Variant,ident.Identity,engine))break;
+                            }
+                        }).Show();
+                }).Show();
         }
-        private async Task ClearModuleAsync(string group,string variant,string identity)
+        private async Task<bool> ClearModuleAsync(string group,string variant,string identity, (string Variant,string Identity) engine)
         {
-            if(_busy||!_scanIdentities.TryGetValue(group,out var ident)||ident.Identity!=identity||ident.Variant!=variant||!_scanIdentities.TryGetValue("d_motor.grp",out var engine))return;
+            if(_busy||!_scanIdentities.TryGetValue(group,out var ident)||ident.Identity!=identity||ident.Variant!=variant)return false;
             var manager=Manager;var device=GetDevice(manager);
-            if(device==null||device.DeviceName!=_scanDevice||!Ready(manager,device)){Refresh();return;}
+            if(device==null||device.DeviceName!=_scanDevice||!Ready(manager,device)){Refresh();return false;}
             _busy=true;_activeDevice=device.DeviceName;_cancel=new CancellationTokenSource(TimeSpan.FromSeconds(45));
             var token=_cancel.Token;
             _output.Text=T("Saving pre-clear scan...","Сохранение перед удалением...");Refresh();
@@ -709,6 +722,8 @@ namespace BmwDeepObd
                 string raw=string.Join("\n",before.FaultRows.SelectMany(r=>r.Select(k=>k.Key+": "+k.Value)))+"\n"+(before.ExtraNote??"")+"\n"+string.Join("\n",before.ExtraDetails.SelectMany(p=>p.Value.SelectMany(r=>r.Select(k=>k.Key+": "+k.Value))));
                 if(!SaveHistory("BEFORE CLEAR "+BavarianScanCatalog.Module(group),raw,false))throw new IOException("Pre-clear backup failed; nothing cleared");
                 token.ThrowIfCancellationRequested();
+                var fresh=await Task.Run(()=>Execute(manager,device.DeviceName,"d_motor.grp",new[]{"STATUS_MOTORDREHZAHL"},engine.Identity,engine.Variant,token,false,null,null));
+                if(fresh.EngineRpm!=0)throw new IOException("Engine must be stopped; clear blocked");
                 var after=await Task.Run(()=>Execute(manager,device.DeviceName,group,new[]{"CLEAR_CONFIRMED","FS_LESEN"},identity,variant,token,false,null,null));
                 if(!IsFinishing&&!IsDestroyed&&_visible)
                 {
@@ -717,8 +732,9 @@ namespace BmwDeepObd
                     SaveHistory("AFTER CLEAR "+BavarianScanCatalog.Module(group),_faultPanel.ExportText(),false);
                     _output.Text=T("Clear acknowledged; memory re-read. Remaining records shown below.","Удаление подтверждено; память перечитана. Оставшиеся записи ниже.");
                 }
+                return !token.IsCancellationRequested&&_visible&&!IsFinishing&&!IsDestroyed;
             }
-            catch(Exception ex){SaveOverview(BavarianScanCatalog.Module(group),null,null);Log("CLEAR FAIL "+Describe(ex));if(!IsFinishing&&!IsDestroyed)_output.Text=T("Clear not verified. Re-scan before retrying.","Удаление не подтверждено. Перечитайте память перед повтором.")+"\n"+Describe(ex);}
+            catch(Exception ex){SaveOverview(BavarianScanCatalog.Module(group),null,null);Log("CLEAR FAIL "+Describe(ex));if(!IsFinishing&&!IsDestroyed)_output.Text=T("Clear not verified. Re-scan before retrying.","Удаление не подтверждено. Перечитайте память перед повтором.")+"\n"+Describe(ex);return false;}
             finally{_scanIdentities.Remove(group);_cancel.Dispose();_cancel=null;_busy=false;_activeDevice=null;if(!IsFinishing&&!IsDestroyed)Refresh();}
         }
         private async Task RunAsync(string operation)
