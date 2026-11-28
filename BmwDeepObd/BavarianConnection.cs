@@ -58,13 +58,47 @@ namespace BmwDeepObd
             }
         }
         private static readonly object LogLock=new object();
+        private static string LogPath(Context c)=>System.IO.Path.Combine(c.FilesDir.AbsolutePath,"bavarian-connection.txt");
+        private static void ReplaceLog(string path,string[] events)
+        {
+            string temp=path+".tmp";
+            try
+            {
+                File.WriteAllLines(temp,events);
+                File.Move(temp,path,true);
+            }
+            finally{if(File.Exists(temp))File.Delete(temp);}
+        }
         internal static void Log(Context c,string message)
         {
-            try{lock(LogLock){var path=System.IO.Path.Combine(c.FilesDir.AbsolutePath,"bavarian-connection.txt");if(File.Exists(path)&&new FileInfo(path).Length>65536)File.Delete(path);File.AppendAllText(path,DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" "+message+"\n");}}catch(Exception){}
+            try
+            {
+                lock(LogLock)
+                {
+                    var path=LogPath(c);
+                    var lines=File.Exists(path)?File.ReadLines(path):Array.Empty<string>();
+                    string safe=(message??"").Replace("\r"," ").Replace("\n"," ");
+                    var events=BavarianPresentationLimits.RecentConnectionEvents(lines.Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture)+" "+safe));
+                    ReplaceLog(path,events);
+                }
+            }
+            catch(Exception){}
         }
         internal static string History(Context c)
         {
-            try{lock(LogLock){var path=System.IO.Path.Combine(c.FilesDir.AbsolutePath,"bavarian-connection.txt");return File.Exists(path)?File.ReadAllText(path):"—";}}catch(Exception){return "—";}
+            try
+            {
+                lock(LogLock)
+                {
+                    var path=LogPath(c);
+                    if(!File.Exists(path))return "—";
+                    var lines=File.ReadAllLines(path);
+                    var events=BavarianPresentationLimits.RecentConnectionEvents(lines);
+                    if(lines.Length!=events.Length)ReplaceLog(path,events);
+                    return events.Length==0?"—":string.Join("\n",events.Reverse());
+                }
+            }
+            catch(Exception){return "—";}
         }
     }
 }
