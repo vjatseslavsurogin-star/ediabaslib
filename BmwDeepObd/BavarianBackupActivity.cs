@@ -75,6 +75,7 @@ namespace BmwDeepObd
                 if(profile.GetBoolean("saved",false))
                 {
                     b.Vin=vin;foreach(var k in ProfileKeys())if(profile.Contains(k))b.Profile[k]=profile.GetString(k,"");
+                    foreach(var g in BavarianScanCatalog.DiscoveryGroups)if(profile.GetBoolean("ever_"+g,false))b.Profile["ever_"+g]="true";
                 }
             }
             if(Directory.Exists(History))
@@ -98,7 +99,7 @@ namespace BmwDeepObd
                 if(p.Key.EndsWith(".scan.json",StringComparison.Ordinal))
                 {
                     var x=JsonSerializer.Deserialize<BavarianScanSnapshot>(p.Value);
-                    if(x==null||x.Schema!=1||x.Groups==null||x.Groups.Length>24||x.Groups.Any(g=>g==null||string.IsNullOrEmpty(g.Module)||g.Codes==null||g.Codes.Length>4096||g.Codes.Any(c=>c==null||c.Length>16)||(g.States!=null&&(g.States.Count>4096||g.States.Any(k=>k.Key.Length>16||k.Value==null||k.Value.Length>32))))||x.Groups.Select(g=>g.Module).Distinct().Count()!=x.Groups.Length)throw new IOException("Invalid scan snapshot");
+                    if(x==null||x.Schema!=1||x.Groups==null||x.Groups.Length>24||x.Groups.Any(g=>g==null||string.IsNullOrEmpty(g.Module)||(g.Identity!=null&&!BavarianDiagnosticAccuracy.SameIdentity(g.Identity,g.Identity))||g.Codes==null||g.Codes.Length>4096||g.Codes.Any(c=>c==null||c.Length>16)||(g.States!=null&&(g.States.Count>4096||g.States.Any(k=>k.Key.Length>16||k.Value==null||k.Value.Length>32))))||x.Groups.Select(g=>g.Module).Distinct().Count()!=x.Groups.Length)throw new IOException("Invalid scan snapshot");
                 }
             }
         }
@@ -119,6 +120,7 @@ namespace BmwDeepObd
                 if(!p.GetBoolean("saved",false))
                 {
                     var e=p.Edit();foreach(var k in ProfileKeys())if(b.Profile.TryGetValue(k,out var v))e.PutString(k,v);
+                    foreach(var g in BavarianScanCatalog.DiscoveryGroups)if(b.Profile.TryGetValue("ever_"+g,out var seen)&&seen=="true")e.PutBoolean("ever_"+g,true);
                     // An imported profile never satisfies Smart Scan's current complete-discovery gate.
                     e.PutBoolean("saved",true).PutBoolean("complete",false).Apply();restoredProfile=true;
                     if(string.IsNullOrEmpty(Pref("bavarian_overview").GetString("vin","")))Pref("bavarian_overview").Edit().PutString("vin",b.Vin).Apply();
