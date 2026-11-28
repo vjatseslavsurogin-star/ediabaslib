@@ -90,8 +90,7 @@ namespace BmwDeepObd
                     }
                     _discoverySummary.Text=_discoveryResults.Count+" / "+BavarianScanCatalog.DiscoveryGroups.Length+" · "+T("groups checked","групп проверено");
                 }
-                if(!_visible||IsFinishing||IsDestroyed)return;
-                bool complete=!token.IsCancellationRequested&&_discoveryResults.Count==BavarianScanCatalog.DiscoveryGroups.Length;
+                bool complete=_visible&&!IsFinishing&&!IsDestroyed&&!token.IsCancellationRequested&&_discoveryResults.Count==BavarianScanCatalog.DiscoveryGroups.Length;
                 if(BavarianScanSnapshot.ValidVin(_discoveryVin))
                 {
                     var profile=DiscoveryProfile(_discoveryVin);
@@ -110,11 +109,12 @@ namespace BmwDeepObd
                     {
                         edit.PutString("raw_fa",fa).PutString("fa_time",DateTimeOffset.Now.ToString("o"));
                         if(decodedFa!=null)edit.PutString("decoded_fa",System.Text.Json.JsonSerializer.Serialize(decodedFa));
-                        else edit.Remove("decoded_fa");
+                        else if(profile.GetString("raw_fa","")!=fa)edit.Remove("decoded_fa");
                     }
                     edit.Apply();
                     GetSharedPreferences("bavarian_overview",FileCreationMode.Private).Edit().PutString("vin",_discoveryVin).Apply();
                 }
+                if(!_visible||IsFinishing||IsDestroyed)return;
                 _output.Text=(complete?T("Discovery finished.","Поиск завершён."):T("Partial discovery.","Поиск выполнен частично."))+"\n"+(string.IsNullOrEmpty(_discoveryVin)?T("VIN not confirmed; profile not saved.","VIN не подтверждён; профиль не сохранён."):T("VIN profile saved: ","Профиль сохранён для VIN: ")+_discoveryVin)+"\n"+(decodedFa!=null?T("FA decoded; verify against NCS Expert.","FA расшифрован; проверьте через NCS Expert."):fa!=null?T("FA read; decoder not validated for this response.","FA прочитан; результат декодирования не подтверждён."):T("Current FA unavailable; older data, if saved, is historical.","Текущий FA недоступен; сохранённые данные исторические."));
             }
             finally
@@ -163,7 +163,7 @@ namespace BmwDeepObd
                 var r=_discoveryResults.TryGetValue(group,out var found)?found:("unconfirmed",T("Not checked","Не проверен"));
                 string owner=profile?.GetString("owner_"+group,"")??"";
                 bool yes=r.Item1=="responded",unsupported=r.Item1=="unsupported";
-                if(!_showUnconfirmed&&!yes&&!unsupported&&owner!="expected"&&owner!="retrofit")continue;
+                if(!_showUnconfirmed&&!yes&&!unsupported&&owner!="expected"&&owner!="retrofit"&&!(profile?.GetBoolean("ever_"+group,false)??false))continue;
                 string status=yes?T("Responded","Ответил"):unsupported?T("Variant not supported","Вариант не поддерживается"):owner=="absent"?T("Owner: not installed; not confirmed by scan","По данным владельца отсутствует; поиском не подтверждено"):owner=="expected"?T("Expected; response not confirmed","Ожидается; ответ не подтверждён"):owner=="retrofit"?T("Owner: retrofit; response unconfirmed","Владелец: дооснащение; ответ не подтверждён"):T("Presence unconfirmed","Наличие не подтверждено");
                 if(yes&&owner=="absent")status+=T(" · conflicts with owner note"," · противоречит отметке владельца");
                 var card=new LinearLayout(this){Orientation=Orientation.Vertical};card.Background=BavarianUi.Shape(this,BavarianUi.Surface);card.SetPadding(Dp(12),Dp(10),Dp(12),Dp(10));
@@ -188,11 +188,18 @@ namespace BmwDeepObd
                     BavarianVehicleOrder.DecodedOrder decoded=null;
                     try{var json=profile.GetString("decoded_fa","");if(!string.IsNullOrEmpty(json))decoded=System.Text.Json.JsonSerializer.Deserialize<BavarianVehicleOrder.DecodedOrder>(json);}catch(Exception){}
                     var order=BavarianVehicleOrder.ParseText(raw);
+                    void ShowOptions(string[] options)
+                    {
+                        if(options.Length==0){_discoveryCards.AddView(BavarianUi.Text(this,T("No SA entries returned","SA-записи отсутствуют"),13));return;}
+                        foreach(var code in options.OrderBy(x=>x,StringComparer.Ordinal))
+                            _discoveryCards.AddView(BavarianUi.Text(this,code+" · "+BavarianDiagnosticAccuracy.OptionLabel(code,_ru),14));
+                    }
                     if(decoded!=null&&decoded.Options!=null)
                     {
                         _discoveryCards.AddView(BavarianUi.Text(this,decoded.Series+" · "+decoded.Date+" · "+decoded.Type,15,true));
                         _discoveryCards.AddView(BavarianUi.Text(this,T("Paint / trim: ","Краска / салон: ")+decoded.Paint+" / "+decoded.Trim,13));
-                        _discoveryCards.AddView(BavarianUi.Text(this,T("Decoded SA codes: ","Расшифрованные SA-коды: ")+(decoded.Options.Length==0?"—":string.Join(", ",decoded.Options)),14));
+                        _discoveryCards.AddView(BavarianUi.Text(this,T("Decoded SA codes","Расшифрованные SA-коды")+" ("+decoded.Options.Length+")",15,true));
+                        ShowOptions(decoded.Options);
                         _discoveryCards.AddView(BavarianUi.Text(this,T("Stored order may include retrofits. Validate against independent readout.","Сохранённый FA может включать дооснащение. Сверьте с независимым чтением."),12));
                     }
                     else if(order==null)_discoveryCards.AddView(BavarianUi.Text(this,T("FA read; binary / unknown format. Factory options not decoded.","FA считан; двоичный / неизвестный формат. Опции не расшифрованы."),13));
@@ -200,7 +207,8 @@ namespace BmwDeepObd
                     {
                         _discoveryCards.AddView(BavarianUi.Text(this,order.Series+" · "+order.Date+" · "+order.Type,15,true));
                         _discoveryCards.AddView(BavarianUi.Text(this,T("Paint / trim: ","Краска / салон: ")+order.Paint+" / "+order.Trim,13));
-                        _discoveryCards.AddView(BavarianUi.Text(this,T("Explicit SA codes: ","Явные SA-коды: ")+(order.Options.Length==0?"—":string.Join(", ",order.Options)),14));
+                        _discoveryCards.AddView(BavarianUi.Text(this,T("Explicit SA codes","Явные SA-коды")+" ("+order.Options.Length+")",15,true));
+                        ShowOptions(order.Options);
                         _discoveryCards.AddView(BavarianUi.Text(this,T("Text FA only. Factory options do not prove present-day equipment.","Только текстовый FA. Заводские опции не подтверждают фактическое оборудование."),12));
                     }
                 }if(!string.IsNullOrEmpty(raw))BavarianUi.Action(_discoveryCards,T("Raw vehicle order · FA","Исходный заказ автомобиля · FA"),(s,e)=>new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle("FA / VO · raw").SetMessage(raw).SetPositiveButton("OK",(a,b)=>{}).Show());
