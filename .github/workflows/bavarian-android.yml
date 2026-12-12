@@ -80,8 +80,14 @@ jobs:
 
       - name: Resolve Android SDK dependencies
         run: |
-          dotnet build BmwDeepObd/BmwDeepObd.csproj -t:InstallAndroidDependencies -f net11.0-android37.2 "-p:AndroidSdkDirectory=$env:ANDROID_HOME" "-p:JavaSdkDirectory=$env:JAVA_HOME" -p:AcceptAndroidSDKLicenses=True -p:EnableAndroidTargets=true -p:BavarianUsbBaseline=true
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            Write-Host "Android SDK install attempt $attempt of 3"
+            dotnet build BmwDeepObd/BmwDeepObd.csproj -t:InstallAndroidDependencies -f net11.0-android37.2 "-p:AndroidSdkDirectory=$env:ANDROID_HOME" "-p:JavaSdkDirectory=$env:JAVA_HOME" -p:AcceptAndroidSDKLicenses=True -p:EnableAndroidTargets=true -p:BavarianUsbBaseline=true
+            $installExit = $LASTEXITCODE
+            if ($installExit -eq 0) { break }
+            if ($attempt -eq 3) { exit $installExit }
+            Start-Sleep -Seconds (15 * $attempt)
+          }
 
       - name: Build APK
         run: |
