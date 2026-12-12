@@ -65,10 +65,11 @@ namespace BmwDeepObd
             }
             AddView(_countRow,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(8)});
             _filter=new Spinner(context);var filterAdapter=new ArrayAdapter<string>(context,Android.Resource.Layout.SimpleSpinnerItem,new[]{T("Relevant fault records","Актуальные записи"),T("Active","Активные"),T("Stored","Сохранённые"),T("All records","Все записи")});
-            filterAdapter.SetDropDownViewResource(Android.Resource.Layout.SimpleSpinnerDropDownItem);_filter.Adapter=filterAdapter;AddView(_filter);
-            _moduleFilter=new Spinner(context);AddView(_moduleFilter);UpdateModules();
-            _search=new EditText(context){Hint=T("Search code, name or module","Поиск кода, названия или блока")};_search.SetSingleLine(true);AddView(_search);
-            _moduleStatus=new CheckBox(context){Text=T("Module status","Статус блоков")};BavarianUi.Checkbox(_moduleStatus);AddView(_moduleStatus);
+            filterAdapter.SetDropDownViewResource(Android.Resource.Layout.SimpleSpinnerDropDownItem);_filter.Adapter=filterAdapter;AddView(_filter);_filter.Visibility=ViewStates.Gone;
+            _moduleFilter=new Spinner(context);AddView(_moduleFilter);_moduleFilter.Visibility=ViewStates.Gone;UpdateModules();
+            _search=new EditText(context){Hint=T("Search code, name or module","Поиск кода, названия или блока")};_search.SetSingleLine(true);AddView(_search);_search.Visibility=ViewStates.Gone;
+            BavarianUi.Action(this,T("Search / filters","Поиск / фильтры"),(s,e)=>{var next=_search.Visibility==ViewStates.Visible?ViewStates.Gone:ViewStates.Visible;_search.Visibility=_filter.Visibility=_moduleFilter.Visibility=next;});
+            _moduleStatus=new CheckBox(context){Text=T("Unconfirmed groups / details","Неподтверждённые группы / детали")};BavarianUi.Checkbox(_moduleStatus);AddView(_moduleStatus);
             _cards=new LinearLayout(context){Orientation=Orientation.Vertical};AddView(_cards);
             _filter.ItemSelected+=(s,e)=>ScheduleRender(true);_moduleFilter.ItemSelected+=(s,e)=>ScheduleRender(true);_search.TextChanged+=(s,e)=>ScheduleRender(true);_moduleStatus.CheckedChange+=(s,e)=>ScheduleRender();
         }
@@ -84,7 +85,7 @@ namespace BmwDeepObd
             var adapter=new ArrayAdapter<string>(Context,Android.Resource.Layout.SimpleSpinnerItem,labels);
             adapter.SetDropDownViewResource(Android.Resource.Layout.SimpleSpinnerDropDownItem);_moduleFilter.Adapter=adapter;
         }
-        public void BeginScan(string[] modules){_planned=modules.ToArray();_results.Clear();_visibleLimit=PageSize;UpdateModules();Render();}
+        public void BeginScan(string[] modules){_planned=modules.ToArray();_results.Clear();_expandedModules.Clear();_visibleLimit=PageSize;UpdateModules();Render();}
         internal string[] UnconfirmedModules()=>_planned.Where(p=>!_results.Any(m=>m.Module==p&&m.Records!=null)).Distinct().ToArray();
         public void AddFailure(string module,string error,bool noResponse=false)
         {_results.RemoveAll(m=>m.Module==module);_results.Add(new ModuleResult{Module=module,Error=error,NoResponse=noResponse,ReadAt=DateTimeOffset.Now.ToString("o")});ScheduleRender();}
@@ -160,6 +161,7 @@ namespace BmwDeepObd
             "33"=>T("STORED / NOT CURRENT","СОХРАНЕНА / НЕ АКТИВНА"),
             "32"=>T("NOT OCCURRED","НЕ ВОЗНИКАЛА"),
             _=>T("UNKNOWN STATUS","НЕИЗВЕСТНЫЙ СТАТУС")};
+        private readonly HashSet<string> _expandedModules=new HashSet<string>(StringComparer.Ordinal);
         private void Render()
         {
             if(_cards==null||_search==null)return;
@@ -174,7 +176,7 @@ namespace BmwDeepObd
             _counts[0].Text=any?records.Count(f=>State(f)=="35").ToString():"—";
             _counts[1].Text=any?records.Count(f=>State(f)=="33"||State(f)=="35").ToString():"—";
             _counts[2].Text=any?records.Count(f=>State(f)!="35"&&State(f)!="33").ToString():"—";
-            _summary.Text=T("Responded: ","Ответили: ")+_results.Count(m=>m.Records!=null)+"/"+_planned.Length+" · "+T("Unconfirmed: ","Не подтверждены: ")+(_planned.Length-ReadGroupCount)+"\n"+T("Active records also count as stored.","Активные также входят в сохранённые.");
+            _summary.Text=T("Read: ","Прочитано: ")+ReadGroupCount+"/"+_planned.Length+" · "+T("Unconfirmed: ","Не подтверждены: ")+(_planned.Length-ReadGroupCount)+"\n"+T("Active records also count as stored.","Активные входят в сохранённые.");
             if(_moduleStatus.Checked)foreach(string planned in _planned.Where(p=>(selected==null||p==selected)&&!_results.Any(m=>m.Module==p)))TextLine(_cards,planned+" · "+T("Not checked","Не проверен"),13);
             int shown=0,rendered=0;
             foreach(var m in _results)
@@ -185,10 +187,19 @@ namespace BmwDeepObd
                 if(_moduleStatus.Checked&&!string.IsNullOrEmpty(m.Vin))TextLine(_cards,"VIN: "+m.Vin,15);
                 if(_moduleStatus.Checked&&!string.IsNullOrEmpty(m.ExtraNote))TextLine(_cards,m.ExtraNote,13);
                 if(m.Records.Count==0)
-                {if(_moduleStatus.Checked)TextLine(_cards,m.Module+" · "+T("No recognized records","Нет распознанных записей"),13);continue;}
+                {
+                    var empty=TextLine(_cards,m.Module+"   ·   "+(m.Comparable?T("No recognized records","Нет распознанных записей"):T("Unverified layout","Формат не подтверждён")),15);
+                    empty.SetTextColor(m.Comparable?BavarianUi.Green:BavarianUi.Muted);
+                    empty.SetPadding(Dp(12),Dp(10),Dp(12),Dp(10));empty.Background=BavarianUi.Shape(Context,BavarianUi.Surface);
+                    continue;
+                }
                 var visible=m.Records.Where(f=>_filter.SelectedItemPosition switch {1=>State(f)=="35",2=>State(f)=="33"||State(f)=="35",3=>true,_=>State(f)!="32"})
                     .Where(f=>Matches(m,f))
                     .OrderBy(f=>State(f)=="35"?0:State(f)=="33"?1:2).ToList();
+                bool open=query.Length>0||_expandedModules.Contains(m.Module)||selected!=null;
+                string moduleTitle=m.Module+"   ·   "+visible.Count+" "+T("records","записей")+(open?"  ▾":"  ›");
+                BavarianUi.Action(_cards,moduleTitle,(s,e)=>{if(!_expandedModules.Add(m.Module))_expandedModules.Remove(m.Module);Render();});
+                if(!open)continue;
                 shown+=visible.Count;
                 if(_moduleStatus.Checked&&visible.Count==0)TextLine(_cards,T("No records matching filter.","Нет записей по фильтру."),14);
                 foreach(var f in visible)
@@ -238,7 +249,7 @@ namespace BmwDeepObd
                 }
             }
             if(shown>rendered)BavarianUi.Action(_cards,T("Show more records","Показать ещё записи")+" ("+rendered+"/"+shown+")",(s,e)=>{_visibleLimit=BavarianPresentationLimits.NextLimit(_visibleLimit,shown);Render();});
-            if(shown==0)TextLine(_cards,_planned.Length==0?T("No scan yet","Нет результатов"):T("No matching records","Нет записей по фильтру"),14);
+            if(shown==0&&_results.Count==0)TextLine(_cards,_planned.Length==0?T("No scan yet","Нет результатов"):T("Waiting for results","Ожидание результатов"),14);
         }
     }
 }

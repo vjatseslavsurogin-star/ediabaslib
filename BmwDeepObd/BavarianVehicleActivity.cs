@@ -60,7 +60,7 @@ namespace BmwDeepObd
         private Button _adaptButton;
         private Button _cancelScan,_actions;
         private CheckBox _readDetails;
-        private Button _milButton,_clearDde,_clearEgs,_historyButton;
+        private Button _milButton,_clearDde,_clearEgs,_historyButton,_clearUnified;
         private TextView _milText;
         private readonly Dictionary<string,(string Variant,string Identity)> _scanIdentities=new Dictionary<string,(string,string)>();
         private string _scanDevice;
@@ -155,7 +155,7 @@ namespace BmwDeepObd
             _busyIndicator.IndeterminateTintList=Android.Content.Res.ColorStateList.ValueOf(BavarianUi.Blue);_body.AddView(_busyIndicator,new LinearLayout.LayoutParams(-1,Dp(4)));
             if(_faultScreen)
             {
-                AddText(_health?T("Vehicle health check","Комплексная проверка"):_scopedGroups!=null?string.Join(" / ",_scopedGroups.Select(BavarianScanCatalog.Module)):_serviceScreen?T("Fault memory actions","Действия с ошибками"):_fullScan?T("Automatic diagnostics","Автоматическая диагностика"):T("Quick diagnostics","Быстрая диагностика"),26);
+                AddText(_health?T("Vehicle health check","Комплексная проверка"):_scopedGroups!=null?string.Join(" / ",_scopedGroups.Select(BavarianScanCatalog.Module)):_serviceScreen?T("Fault memory actions","Действия с ошибками"):_fullScan?T("Vehicle scan","Диагностика автомобиля"):T("Quick diagnostics","Быстрая диагностика"),26);
                 _state=AddText("",15);
                 _permission=AddButton(T("Check USB / grant permission","Проверить USB / разрешение"),(s,e)=>RequestUsb());
                 _readDetails=new CheckBox(this){Text=T("Detailed DDE / EGS","Подробно DDE / EGS")};
@@ -176,6 +176,7 @@ namespace BmwDeepObd
                 _historyButton.Visibility=share.Visibility=ViewStates.Gone;
                 _milText.Visibility=_milButton.Visibility=_serviceScreen?ViewStates.Visible:ViewStates.Gone;
                 _clearDde.Visibility=_clearEgs.Visibility=ViewStates.Gone;
+                _clearUnified=AddButton(T("Clear faults","Удалить ошибки"),(s,e)=>ConfirmClearSupported());_clearUnified.Visibility=ViewStates.Gone;
                 _clearHint=AddText("",12);
                 _actions=AddButton(T("More  ···","Ещё  ···"),(s,e)=>ShowFaultActions());
                 if(_serviceScreen){_faultPanel.Visibility=ViewStates.Gone;_body.AddView(_faultPanel);}
@@ -211,7 +212,7 @@ namespace BmwDeepObd
             if(_dashboard)
             {
                 if(!_injectors)_chooseSignals=AddButton(T("Edit sensor selection","Выбрать параметры"),(s,e)=>ChooseSignals());
-                if(_injectors)AddText(T("Experimental quantity corrections. Test at warm idle while parked. No automatic injector diagnosis.","Экспериментальные коррекции количества топлива. Проверка на прогретом холостом ходу. Не является автоматическим диагнозом форсунок."),14);
+                if(_injectors)AddText(T("Parked · warm idle · experimental","Стоянка · прогретый ХХ · тест"),12);
                 _selectedSummary=AddText("",14);UpdateSelectionLabel();
             }
             _live=AddButton(T("Start monitoring","Начать мониторинг"),async(s,e)=>{if(_dashboard&&_identified==null)await RunAsync("IDENT");if(_identified!=null&&_visible&&!IsFinishing)await RunAsync("LIVE");});
@@ -223,7 +224,6 @@ namespace BmwDeepObd
             _csv=AddButton(T("Export latest CSV","Сохранить последний CSV"),(s,e)=>ExportCsv());
             if(_adaptations)_adaptButton=AddButton(T("Read adaptations · raw ECU fields","Читать адаптации · поля ECU"),async(s,e)=>{if(_identified==null)await RunAsync("IDENT");if(_visible&&!IsFinishing&&!IsDestroyed&&_resolved=="gs19a.prg")await RunAsync("ADAPTATIONS");else _output.Text=T("GS19A required","Требуется GS19A");});
             _panel=new BavarianLivePanel(this,_group=="d_egs.grp");
-            if(_dashboard){var viewMode=AddButton(T("View: gauges / tiles / list","Вид: приборы / плитки / список"),(s,e)=>{if(!_busy)_panel.ToggleGauges();});}
             _panel.Visibility=_dashboard?ViewStates.Visible:ViewStates.Gone;
             if(_dashboard)_panel.ShowSelection(_selectedSignals);
             _body.AddView(_panel);
@@ -235,7 +235,7 @@ namespace BmwDeepObd
                 if(_busy)return;
                 new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetMessage("Delete local diagnostic report?").SetPositiveButton("Delete",(d,a)=>{try{File.Delete(LogPath);_ok=_failed=0;Refresh();}catch(Exception ex){_output.Text=BavarianLanguage.Error("Report deletion failed",ex);}}).SetNegativeButton("Cancel",(d,a)=>{}).Show();
             });
-            if(_dashboard){shareReport.Visibility=clearReport.Visibility=_stats.Visibility=ViewStates.Gone;_actions=AddButton(T("More actions  ···","Действия  ···"),(s,e)=>{if(!_busy)ShareReport();});}
+            if(_dashboard){shareReport.Visibility=clearReport.Visibility=_stats.Visibility=ViewStates.Gone;_actions=AddButton(T("More  ···","Ещё  ···"),(s,e)=>{if(!_busy)ShowLiveActions();});}
             _output=AddText("",14);
             _poll=new Java.Lang.Runnable(()=>{if(!_visible)return;Refresh();_handler.PostDelayed(_poll,1000);});
             if(!AutoMode)_variant.ItemSelected+=(s,e)=>{ResetIdentity();Refresh();};
@@ -312,7 +312,7 @@ namespace BmwDeepObd
             }
             catch(Exception){_state.Text=T("USB check failed.","Ошибка проверки USB.");ResetIdentity();_cancel?.Cancel();}
             _permission.Enabled=!_busy;
-            _permission.Visibility=ViewStates.Gone;
+            _permission.Visibility=!permitted&&!_busy?ViewStates.Visible:ViewStates.Gone;
 
             if(permitted&&!_busy&&BavarianConnection.IsBluetooth(this)&&_identified==null)_state.Text=T("● Bluetooth selected · experimental","● Bluetooth выбран · тест");
             if(_faultScreen)
@@ -323,12 +323,13 @@ namespace BmwDeepObd
                 if(_retryScan!=null){int count=_faultPanel?.UnconfirmedModules().Length??0;_retryScan.Visibility=ViewStates.Gone;_retryScan.Enabled=permitted&&!_busy;_retryScan.Text=T("Retry unconfirmed groups","Повторить неподтверждённые группы")+" ("+count+")";}
                 _actions.Enabled=!_busy;
                 _readDetails.Enabled=!_busy;
-                _milButton.Enabled=_serviceScreen&&!_busy&&permitted;
+                _milButton.Enabled=!_busy&&permitted;
                 _clearDde.Enabled=!_busy&&permitted&&!BavarianConnection.IsBluetooth(this)&&_scanIdentities.ContainsKey("d_motor.grp");
                 _clearEgs.Enabled=!_busy&&permitted&&!BavarianConnection.IsBluetooth(this)&&_scanIdentities.ContainsKey("d_egs.grp")&&_scanIdentities.ContainsKey("d_motor.grp");
-                _clearDde.Visibility=_serviceScreen&&_clearDde.Enabled?ViewStates.Visible:ViewStates.Gone;
-                _clearEgs.Visibility=_serviceScreen&&_clearEgs.Enabled?ViewStates.Visible:ViewStates.Gone;
-                if(_clearHint!=null){_clearHint.Visibility=!_busy&&(_clearDde.Visibility==ViewStates.Visible||_clearEgs.Visibility==ViewStates.Visible)?ViewStates.Visible:ViewStates.Gone;_clearHint.Text=T("Engine off · ignition on · backup before clearing","Двигатель заглушён · зажигание включено · резервная копия");}
+                _clearDde.Visibility=_clearEgs.Visibility=ViewStates.Gone;
+                _clearUnified.Enabled=_clearDde.Enabled||_clearEgs.Enabled;
+                _clearUnified.Visibility=_clearUnified.Enabled?ViewStates.Visible:ViewStates.Gone;
+                if(_clearHint!=null){_clearHint.Visibility=!_busy&&_clearUnified.Visibility==ViewStates.Visible?ViewStates.Visible:ViewStates.Gone;_clearHint.Text=T("Engine off · ignition on · backup before clearing","Двигатель заглушён · зажигание включено · резервная копия");}
                 _historyButton.Enabled=!_busy;
                 if(!_busy)_state.Text=permitted?(BavarianConnection.IsBluetooth(this)?T("● Bluetooth selected · experimental","● Bluetooth выбран · тест"):T("● Adapter connected · ready to scan","● Адаптер подключён · можно читать")):T("○ Not connected · Home","○ Нет подключения · Главная");
                 return;
@@ -346,7 +347,7 @@ namespace BmwDeepObd
             if(_adaptButton!=null)_adaptButton.Enabled=_visible&&!_busy&&permitted&&(_identified==null||_resolved=="gs19a.prg");
             _stopLive.Enabled=_busy;
             if(_chooseSignals!=null){_chooseSignals.Enabled=!_busy;_chooseSignals.Visibility=_dashboard&&_busy?ViewStates.Gone:ViewStates.Visible;}
-            if(_dashboard){_csv.Visibility=_busy?ViewStates.Gone:ViewStates.Visible;if(_selectedSummary!=null)_selectedSummary.Visibility=ViewStates.Gone;}
+            if(_dashboard){_csv.Visibility=ViewStates.Gone;if(_selectedSummary!=null)_selectedSummary.Visibility=ViewStates.Gone;}
             _csv.Enabled=!_busy&&AutoMode&&LatestCsv()!=null;
             _stats.Text="Jobs: "+_ok+" OK / "+_failed+" failed (this screen)";
         }
@@ -356,8 +357,6 @@ namespace BmwDeepObd
             var labels=new List<string>();var actions=new List<Action>();
             void Add(Button button,Action action){if(button.Enabled&&button.Visibility!=ViewStates.Visible){labels.Add(button.Text);actions.Add(action);}}
             Add(_milButton,async()=>await ReadMilAsync());
-            if(_scopedGroups==null||_scopedGroups.Contains("d_motor.grp"))Add(_clearDde,()=>ConfirmClear("d_motor.grp"));
-            if(_scopedGroups==null||_scopedGroups.Contains("d_egs.grp"))Add(_clearEgs,()=>ConfirmClear("d_egs.grp"));
             Add(_historyButton,ShowHistory);
             if(!_serviceScreen){labels.Add((_readDetails.Checked?"✓ ":"")+_readDetails.Text);actions.Add(()=>_readDetails.Checked=!_readDetails.Checked);}
             var unconfirmed=_faultPanel.UnconfirmedModules();
@@ -371,6 +370,13 @@ namespace BmwDeepObd
             }
             labels.Add(T("Share developer report","Поделиться инженерным отчётом"));actions.Add(ShareReport);
             new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Actions","Действия")).SetItems(labels.ToArray(),(d,a)=>actions[a.Which]()).Show();
+        }
+        private void ShowLiveActions()
+        {
+            var labels=new List<string>();var actions=new List<Action>();
+            if(LatestCsv()!=null){labels.Add(T("Export CSV","Экспорт CSV"));actions.Add(ExportCsv);}
+            labels.Add(T("Developer report","Инженерный отчёт"));actions.Add(ShareReport);
+            new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Export","Экспорт")).SetItems(labels.ToArray(),(d,a)=>actions[a.Which]()).Show();
         }
         private void UpdateSelectionLabel()
         {
@@ -684,6 +690,26 @@ namespace BmwDeepObd
             }
             finally{TransportLock.Release();}
         }
+        private void ConfirmClearSupported()
+        {
+            if(_busy||!_visible||BavarianConnection.IsBluetooth(this)||!_scanIdentities.ContainsKey("d_motor.grp"))return;
+            var groups=new[]{"d_egs.grp","d_motor.grp"}.Where(g=>_scanIdentities.ContainsKey(g)&&(_scopedGroups==null||_scopedGroups.Contains(g))).ToArray();
+            if(groups.Length==0)return;
+            var targets=groups.Select(g=>(Group:g,Variant:_scanIdentities[g].Variant,Identity:_scanIdentities[g].Identity)).ToArray();
+            new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Clear faults","Удалить ошибки"))
+                .SetMessage(string.Join(", ",groups.Select(BavarianScanCatalog.Module))+"\n\n"+T("Park, ignition ON, engine OFF. Fault history and freeze-frame will be erased. DDE readiness may reset. Each module is backed up and re-read. Stops on failure.","Стоянка, зажигание включено, двигатель заглушён. Ошибки и стоп-кадры удаляются, готовность OBD DDE может сброситься. Каждый блок сохраняется и перечитывается. Остановка при ошибке."))
+                .SetNegativeButton(T("Cancel","Отмена"),(d,a)=>{})
+                .SetPositiveButton(T("Clear listed ECUs","Удалить в указанных блоках"),async(d,a)=>{
+                    var completed=new List<string>();
+                    foreach(var target in targets)
+                    {
+                        if(!_visible||IsFinishing||IsDestroyed||_busy||BavarianConnection.IsBluetooth(this))break;
+                        if(!await ClearModuleAsync(target.Group,target.Variant,target.Identity))break;
+                        completed.Add(BavarianScanCatalog.Module(target.Group));
+                    }
+                    if(_visible&&!IsFinishing&&!IsDestroyed)_output.Text=T("Confirmed clear: ","Подтверждённое удаление: ")+(completed.Count==0?"—":string.Join(", ",completed))+"\n"+T("Not confirmed: ","Не подтверждено: ")+(completed.Count==targets.Length?"—":string.Join(", ",targets.Skip(completed.Count).Select(x=>BavarianScanCatalog.Module(x.Group))))+"\n"+_output.Text;
+                }).Show();
+        }
         private void ConfirmClear(string group)
         {
             if(_busy||!_scanIdentities.TryGetValue(group,out var ident)||!_scanIdentities.ContainsKey("d_motor.grp")||BavarianConnection.IsBluetooth(this))return;
@@ -693,14 +719,15 @@ namespace BmwDeepObd
                 .SetNegativeButton(T("Cancel","Отмена"),(d,a)=>{})
                 .SetPositiveButton(T("Clear this ECU","Удалить в этом блоке"),async(d,a)=>await ClearModuleAsync(group,ident.Variant,ident.Identity)).Show();
         }
-        private async Task ClearModuleAsync(string group,string variant,string identity)
+        private async Task<bool> ClearModuleAsync(string group,string variant,string identity)
         {
-            if(_busy||!_scanIdentities.TryGetValue(group,out var ident)||ident.Identity!=identity||ident.Variant!=variant||!_scanIdentities.TryGetValue("d_motor.grp",out var engine))return;
+            if(_busy||!_scanIdentities.TryGetValue(group,out var ident)||ident.Identity!=identity||ident.Variant!=variant||!_scanIdentities.TryGetValue("d_motor.grp",out var engine)||BavarianConnection.IsBluetooth(this))return false;
             var manager=Manager;var device=GetDevice(manager);
-            if(device==null||device.DeviceName!=_scanDevice||!Ready(manager,device)){Refresh();return;}
+            if(device==null||device.DeviceName!=_scanDevice||!Ready(manager,device)){Refresh();return false;}
             _busy=true;_activeDevice=device.DeviceName;_cancel=new CancellationTokenSource(TimeSpan.FromSeconds(45));
             var token=_cancel.Token;
             _output.Text=T("Saving pre-clear scan...","Сохранение перед удалением...");Refresh();
+            bool confirmed=false;
             try
             {
                 var check=await Task.Run(()=>Execute(manager,device.DeviceName,"d_motor.grp",new[]{"STATUS_MOTORDREHZAHL"},engine.Identity,engine.Variant,token,false,null,null));
@@ -710,6 +737,8 @@ namespace BmwDeepObd
                 if(!SaveHistory("BEFORE CLEAR "+BavarianScanCatalog.Module(group),raw,false))throw new IOException("Pre-clear backup failed; nothing cleared");
                 token.ThrowIfCancellationRequested();
                 var after=await Task.Run(()=>Execute(manager,device.DeviceName,group,new[]{"CLEAR_CONFIRMED","FS_LESEN"},identity,variant,token,false,null,null));
+                confirmed=after.FaultRows!=null&&!token.IsCancellationRequested;
+                if(!confirmed)throw new IOException("Post-clear read unavailable");
                 if(!IsFinishing&&!IsDestroyed&&_visible)
                 {
                     _faultPanel.AddResult(BavarianScanCatalog.Module(group),after.Variant,after.FaultRows,identity:after.Identity);
@@ -720,6 +749,7 @@ namespace BmwDeepObd
             }
             catch(Exception ex){SaveOverview(BavarianScanCatalog.Module(group),null,null);Log("CLEAR FAIL "+Describe(ex));if(!IsFinishing&&!IsDestroyed)_output.Text=T("Clear not verified. Re-scan before retrying.","Удаление не подтверждено. Перечитайте память перед повтором.")+"\n"+Describe(ex);}
             finally{_scanIdentities.Remove(group);_cancel.Dispose();_cancel=null;_busy=false;_activeDevice=null;if(!IsFinishing&&!IsDestroyed)Refresh();}
+            return confirmed;
         }
         private async Task RunAsync(string operation)
         {

@@ -85,6 +85,7 @@ namespace BmwDeepObd
                 bool saved=SaveHistory("Maintenance "+_maintenanceMode,result.Text,token.IsCancellationRequested||result.Incomplete);
                 if(IsFinishing||IsDestroyed||!_visible)return;
                 _output.Text=result.Text;
+                if(!write&&_maintenanceMode=="battery"&&result.Soc.HasValue)GetSharedPreferences("bavarian_overview",FileCreationMode.Private).Edit().PutString("battery_soc",result.Soc.Value.ToString("0.#",CultureInfo.InvariantCulture)+"%").PutString("battery_soc_time",DateTime.Now.ToString("dd.MM HH:mm",CultureInfo.InvariantCulture)).Apply();
                 RenderMaintenanceCards(result);
                 _output.Visibility=write||result.Incomplete||result.Cards.Count==0?ViewStates.Visible:ViewStates.Gone;
                 if(!write&&result.Identity!=null&&!result.Incomplete&&!token.IsCancellationRequested)
@@ -133,12 +134,10 @@ namespace BmwDeepObd
                     c.SetPadding(Dp(10),Dp(6),Dp(10),Dp(6));c.AddView(BavarianUi.Text(this,label,12));c.AddView(BavarianUi.Text(this,BavarianCompactPresentation.Number(value),18,true));return c;
                 }
                 string Value(string label)=>result.Cards.FirstOrDefault(x=>x.Label==label).Value??"—";
-                var soc=Tile("SOC",Value("SOC"));
-                if(result.Soc.HasValue)
-                {
-                    var gauge=new ProgressBar(this,null,Android.Resource.Attribute.ProgressBarStyleHorizontal){Max=100,Progress=(int)Math.Round(result.Soc.Value)};
-                    gauge.ProgressTintList=Android.Content.Res.ColorStateList.ValueOf(BavarianUi.Blue);soc.AddView(gauge,new LinearLayout.LayoutParams(-1,Dp(8)){TopMargin=Dp(4)});
-                }
+                var soc=new LinearLayout(this){Orientation=Orientation.Vertical};soc.Background=BavarianUi.Shape(this,BavarianUi.Surface);soc.SetPadding(Dp(16),Dp(12),Dp(16),Dp(12));
+                var socLabel=BavarianUi.Text(this,T("State of charge","Уровень заряда"),14);socLabel.Gravity=GravityFlags.Center;soc.AddView(socLabel);
+                var socNumber=BavarianUi.Text(this,BavarianCompactPresentation.Number(Value("SOC")),34,true);socNumber.Gravity=GravityFlags.Center;soc.AddView(socNumber);
+                var arc=new BavarianGauge(this,100);arc.SetValue(result.Soc);soc.AddView(arc,new LinearLayout.LayoutParams(-1,Dp(82)));
                 _maintenanceCards.AddView(soc,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(4)});
                 var labels=new[]{T("Voltage","Напряжение"),T("Capacity","Ёмкость"),"SOH",T("Battery type","Тип АКБ")};
                 for(int i=0;i<4;i+=2)
@@ -158,7 +157,8 @@ namespace BmwDeepObd
                 var chargeRow=new LinearLayout(this){Orientation=Orientation.Horizontal};
                 foreach(var label in chargeLabels)chargeRow.AddView(Tile(label,result.BatteryDetails.FirstOrDefault(x=>x.Label==label).Value??"—"),new LinearLayout.LayoutParams(0,-2,1){RightMargin=Dp(4)});
                 _maintenanceCards.AddView(chargeRow,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(4)});
-                Expand(T("Battery details · ECU","Дополнительно · данные ECU"),result.BatteryDetails);
+                Expand(T("Charge history","История заряда"),result.BatteryDetails.Where(x=>x.Label.Contains(T("days ago","дней назад"))));
+                Expand(T("Advanced data","Дополнительные данные"),result.BatteryDetails.Where(x=>!x.Label.Contains(T("days ago","дней назад"))));
                 Expand(T("Replacement history","История замен"),result.Cards.Skip(6));
                 Expand(T("IBS","IBS"),result.Cards.Skip(4).Take(2).Concat(new[]{(T("IBS part number","Номер IBS"),result.BatteryIbsPart??"—")}).Concat(result.IbsCounters));
                 

@@ -48,13 +48,13 @@ namespace BmwDeepObd
             _lastRenderSnapshot=OverviewSnapshot();
             _tab=Math.Max(0,Math.Min(4,_tab));_gated.Clear();_libraryStatus=null;_connect=null;
             BavarianUi.Shell(this,_tab,_ru,i=>{if(i!=_tab||_system!=""){_tab=i;_system="";_systemPage=0;Render();}},out _body);
-            if(_tab==4){var edition=BavarianUi.Text(this,"BAVARIAN DIAGNOSTICS  /  2.5.0",12,true);edition.SetTextColor(BavarianUi.Blue);_body.AddView(edition);}
+            if(_tab==4){var edition=BavarianUi.Text(this,"BAVARIAN DIAGNOSTICS  /  2.5.1",12,true);edition.SetTextColor(BavarianUi.Blue);_body.AddView(edition);}
             string[] titles=_ru?new[]{"Автомобиль","Диагностика","Параметры","Сервис","Настройки"}:new[]{"Vehicle","Diagnostics","Live Data","Service","Settings"};
             Text(_tab==1&&_system!=""?SystemName(_system):titles[_tab],24,true,4);
             if(_tab==0)
             {
                 var connection=Card();_usb=BavarianUi.Text(this,"",14,true);connection.AddView(_usb);
-                _connect=BavarianUi.Action(connection,T("Connect","Подключить"),(s,e)=>{var ep=BavarianConnection.Endpoint(this,Manager);if(BavarianConnection.Ready(this,Manager,ep))ChooseAdapter();else Connect();},true);
+                _connect=BavarianUi.Action(connection,T("Connect","Подключить"),(s,e)=>{var ep=BavarianConnection.Endpoint(this,Manager);if(BavarianConnection.Ready(this,Manager,ep))ChooseAdapter();else Connect();});
             }
             else
             {
@@ -64,72 +64,59 @@ namespace BmwDeepObd
             if(_tab==0)
             {
                 var car=Card();
-                car.Background=BavarianUi.Shape(this,BavarianUi.Surface,18);
-                var profile=BavarianUi.Text(this,T("VEHICLE PROFILE","ПРОФИЛЬ"),11,true);profile.SetTextColor(BavarianUi.Blue);car.AddView(profile);
-                car.AddView(BavarianUi.Text(this,"BMW 530d",24,true));
-                car.AddView(BavarianUi.Text(this,"E60  ·  M57  ·  160 kW  ·  2005",14,true));
+                car.AddView(BavarianUi.Text(this,"BMW 530d",30,true));
+                car.AddView(BavarianUi.Text(this,"E60 · M57 · 160 kW · 2005",14));
                 var prefs=GetSharedPreferences("bavarian_overview",FileCreationMode.Private);
                 var vin=prefs.GetString("vin","");
-                car.AddView(BavarianUi.Text(this,string.IsNullOrEmpty(vin)?T("Profile selected manually · VIN not read","Профиль выбран вручную · VIN не считан"):T("Last read VIN: ","Последний считанный VIN: ")+vin,12));
+                car.AddView(BavarianUi.Text(this,string.IsNullOrEmpty(vin)?T("Selected profile · VIN not read","Выбранный профиль · VIN не считан"):T("Saved VIN: ","Сохранённый VIN: ")+vin,11));
                 _libraryStatus=BavarianUi.Text(this,"",12);car.AddView(_libraryStatus);
-                var check=BavarianUi.Action(_body,T("Automatic diagnostics","Автоматическая диагностика"),(s,e)=>OpenFeature("smart_scan"),true);_gated.Add(check);
-                Route(T("Quick diagnostics","Быстрая диагностика"),T("Engine and transmission · DDE / EGS","Двигатель и АКПП · DDE / EGS"),()=>OpenFeature("faults"));
-                Section(T("Last saved scan","Последнее сохранённое чтение"));
+                var check=BavarianUi.Action(_body,T("Scan vehicle","Сканировать автомобиль"),(s,e)=>OpenFeature("smart_scan"),true);_gated.Add(check);
                 string scanTime=prefs.GetString("last_scan_time","");
-                MetricPair(T("Fault records*","Записи ошибок*"),prefs.GetString("last_scan_records","—"),T("Groups read","Групп прочитано"),prefs.GetString("last_scan_groups","—"));
-                Text(string.IsNullOrEmpty(scanTime)?T("No new scan saved yet.","Новая проверка ещё не сохранена."):scanTime+" · "+(prefs.GetBoolean("last_scan_partial",false)?T("Partial scan","Частичная проверка"):T("Scan finished","Чтение завершено")),12,false,4);
-                Text(T("*Recognized records excluding not occurred. Historical results; groups can overlap.","*Распознанные записи без не возникавших. История; группы могут пересекаться."),11,false,4);
-                Route(T("Vehicle equipment","Оборудование автомобиля"),T("VIN, FA and ECU discovery","VIN, FA и поиск блоков"),()=>OpenFeature("discovery"));
-                Route(T("Reports & history","Отчёты и история"),T("Saved scans and PDF export","Сохранённые проверки и PDF"),ShowReports,false);
+                Section(T("Last scan","Последняя проверка"));
+                MetricPair(T("Fault records","Записи ошибок"),prefs.GetString("last_scan_records","—"),T("Groups read","Групп прочитано"),prefs.GetString("last_scan_groups","—"));
+                Text(string.IsNullOrEmpty(scanTime)?T("Not scanned","Не проверен"):scanTime+" · "+(prefs.GetBoolean("last_scan_partial",false)?T("Partial","Частичная"):T("Completed","Завершена")),11,false,4);
                 if(GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetBoolean("metrics",true)){
-                Section(T("Last recorded values","Последние записанные данные"));
-                var faults=LocalFaultSummary(prefs.GetString("DDE_summary","—"));
-                MetricPair(T("DDE fault records","Записи DDE"),faults,T("Coolant","ОЖ"),LastValue("coolant"));
-                MetricPair(T("DDE voltage","Напряжение"),LastValue("voltage"),T("Boost · absolute","Наддув · абс."),LastValue("boost"));
-                Text(T("Saved readings, not live. Times shown when available.","Сохранённые данные, не текущие. Время указано при наличии."),11,false,8);
+                    Section(T("Saved readings · not live","Сохранённые данные · не Live"));
+                    MetricPair(T("Battery SOC","Заряд АКБ"),LastValue("battery_soc"),T("Coolant","ОЖ"),LastValue("coolant"));
+                    MetricPair(T("DDE voltage","Напряжение DDE"),LastValue("voltage"),T("Boost · absolute","Наддув · абс."),LastValue("boost"));
                 }
-                if(Favorites().Any(id=>Features().Any(f=>f.Id==id))){Section(T("Favorites","Избранное"));foreach(var id in Favorites().Distinct())FeatureRoute(id);}
-                Route(T("Edit favorites","Настроить избранное"),T("Optional shortcuts","Дополнительные ярлыки"),EditFavorites,false);
+                if(Favorites().Any(id=>Features().Any(f=>f.Id==id))){Section(T("Favorites","Избранное"));foreach(var id in Favorites().Distinct().Where(id=>id!="smart_scan"&&id!="faults"&&id!="service"))FeatureRoute(id);}
             }
             else if(_tab==1)
             {
                 if(_system=="")
                 {
-                    Section(T("Fault diagnostics","Диагностика ошибок"));
-                    Route(T("Select ECU modules","Выбрать блоки ECU"),T("Read faults in selected modules","Чтение ошибок выбранных блоков"),ChooseGroups);
-                    Route(T("Fault memory actions","Действия с ошибками"),T("Check Engine · clear DDE / EGS","Check Engine · удаление DDE / EGS"),()=>OpenFeature("service"));
+                    var scan=BavarianUi.Action(_body,T("Scan vehicle","Сканировать автомобиль"),(s,e)=>OpenFeature("smart_scan"),true);_gated.Add(scan);
+                    Route(T("ECU modules","Блоки ECU"),T("Select modules","Выбор блоков"),ChooseGroups);
+                    Section(T("Systems","Системы"));SystemGrid();
                     FeatureRoute("discovery");FeatureRoute("ecu_info");
-                    Section(T("Individual systems","Отдельные системы"));SystemGrid();
-                    Section(T("Additional checks","Дополнительные проверки"));
-                    FeatureRoute("mileage");
-                    Route(T("Reports & history","Отчёты и история"),T("Saved scans and PDF export","Сохранённые проверки и PDF"),ShowReports,false);
-                    Route(T("Search functions","Поиск функций"),T("Find by name or ECU","По названию или ECU"),SearchFunctions,false);
+                    Route(T("Reports","Отчёты"),T("History · PDF","История · PDF"),ShowReports,false);
+                    Route(T("Search functions","Поиск функций"),"",SearchFunctions,false);
                 }
                 else RenderSystem();
             }
             else if(_tab==2)
             {
-                Section(T("Live dashboards","Приборные панели"));
+                Section(T("Live Data","Текущие параметры"));
                 FeatureRoute("live_engine");FeatureRoute("injectors");
                 FeatureRoute("live_egs");
                 Section(T("Recordings","Записи"));
-                FeatureRoute("logs");FeatureRoute("demo");
+                FeatureRoute("logs");
             }
             else if(_tab==3)
             {
                 Section(T("Maintenance & actions","Обслуживание и операции"));
                 FeatureRoute("battery_read");FeatureRoute("cbs");
                 FeatureRoute("health");
-                Section(T("Engine & transmission","Двигатель и трансмиссия"));FeatureRoute("ima");FeatureRoute("adaptations");
+                FeatureRoute("mileage");
+                Section(T("Engine & transmission","Двигатель и трансмиссия"));FeatureRoute("ima");FeatureRoute("adaptations");FeatureRoute("glow");
             }
             else
             {
                 Section(T("Appearance","Внешний вид"));
                 var appearance=BavarianUi.Appearance(this);
                 Route(T("Theme","Тема"),appearance=="light"?T("Light","Светлая"):appearance=="dark"?T("Dark","Тёмная"):T("System","Системная"),()=>new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Theme","Тема")).SetSingleChoiceItems(new[]{T("System","Системная"),T("Light","Светлая"),T("Dark","Тёмная")},appearance=="light"?1:appearance=="dark"?2:0,(d,a)=>{GetSharedPreferences("bavarian_home",FileCreationMode.Private).Edit().PutString("appearance",new[]{"system","light","dark"}[a.Which]).Apply();(d as IDialogInterface)?.Dismiss();Recreate();}).Show(),false);
-                AppearanceToggle("compact",T("Compact layout","Компактный интерфейс"),false);
                 AppearanceToggle("fullscreen",T("Full screen · hide status bar","Полный экран · скрыть строку состояния"),false);
-                AppearanceToggle("haptics",T("Vibrate on tap","Вибрация при нажатии"),false);
                 Section(T("General","Общие"));
                 Route(T("Language","Язык"),_ru?"Русский":"English",()=>new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle("Language / Язык").SetSingleChoiceItems(new[]{"English","Русский"},_ru?1:0,(d,a)=>{BavarianLanguage.SetRussian(this,a.Which==1);_ru=a.Which==1;(d as IDialogInterface)?.Dismiss();Render();}).Show(),false);
                 Route(T("Connection type","Тип подключения"),BavarianConnection.IsBluetooth(this)?"Bluetooth · experimental":"K+DCAN",ChooseAdapter,false);
@@ -137,7 +124,9 @@ namespace BmwDeepObd
                 Route(T("Animations","Анимации"),GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetBoolean("animations",false)?T("Enabled","Включены"):T("Disabled","Выключены"),()=>{var p=GetSharedPreferences("bavarian_home",FileCreationMode.Private);p.Edit().PutBoolean("animations",!p.GetBoolean("animations",false)).Apply();Render(false);},false);
                 Route(T("Home widgets","Карточки главной"),T("Show or hide saved values","Показать или скрыть данные"),()=>{var p=GetSharedPreferences("bavarian_home",FileCreationMode.Private);p.Edit().PutBoolean("metrics",!p.GetBoolean("metrics",true)).Apply();Render();},false);
                 Route(T("Backup & restore","Резервная копия"),T("Local settings, profile and reports","Локальные настройки, профиль и отчёты"),()=>StartActivity(new Intent(this,typeof(BavarianBackupActivity))),false);
+                Route(T("Favorites","Избранное"),T("Edit shortcuts","Настроить ярлыки"),EditFavorites,false);
                 Section(T("Engineering","Инженерный раздел"));
+                FeatureRoute("demo");
                 Route("DDE",T("Identification and raw ECU details","Идентификация и данные блока"),()=>Open("engine"));
                 Route("EGS",T("Identification and raw ECU details","Идентификация и данные блока"),()=>Open("transmission"));
                 Route(T("Developer mode","Инженерный режим"),T("Manual PRG selection","Ручной выбор PRG"),()=>Open("developer"));
@@ -186,9 +175,9 @@ namespace BmwDeepObd
             _=>T("CAS, KOMBI, LM, CCC, PDC","CAS, KOMBI, LM, CCC, PDC")
         };
         private (string Id,string Title,string Sub)[] Features()=>new[]{
-            ("health",T("Service overview","Обзор сервисных данных"),T("Battery, CBS, mileage, injector records and 10 ECU groups","АКБ, CBS, пробег, форсунки и 10 групп ECU")),
+            ("health",T("Service overview","Обзор обслуживания"),T("Read service data","Чтение сервисных данных")),
             ("discovery",T("ECU equipment & profile","Оборудование и профиль ECU"),T("Discover 24 groups · VIN · map","Поиск 24 групп · VIN · карта")),
-            ("smart_scan",T("Automatic diagnostics","Автоматическая диагностика"),T("Full scan of all 24 candidate groups","Полное чтение всех 24 групп-кандидатов")),
+            ("smart_scan",T("Scan vehicle","Сканировать автомобиль"),T("Full scan","Полное чтение")),
             ("faults",T("Quick diagnostics","Быстрая диагностика"),"DDE / EGS"),
             ("fault_engine",T("Engine fault memory","Ошибки двигателя"),"DDE"),
             ("fault_gearbox",T("Transmission fault memory","Ошибки АКПП"),"EGS"),
@@ -201,7 +190,7 @@ namespace BmwDeepObd
             ("ima",T("Injector codes","Коды форсунок"),"IMA · "+T("Read only","Чтение")),
             ("glow",T("Glow system","Свечи накаливания"),T("Fault records","Записи ошибок")),
             ("adaptations",T("Transmission adaptations","Адаптации АКПП"),"GS19A · "+T("Read only","Чтение")),
-            ("battery_read",T("Battery management","Аккумулятор"),T("IBS · SOC / SOH · replacement","IBS · SOC / SOH · замена")),
+            ("battery_read",T("Battery","Аккумулятор"),T("Charge · history","Заряд · история")),
             ("cbs",T("CBS service","Сервисные интервалы"),"CBS · "+T("Read only","Чтение")),
             ("mileage",T("Mileage check","Проверка пробега"),"DDE / KOMBI / CAS"),
             ("ecu_info",T("ECU information","Информация о блоках"),"IDENT · DDE / EGS / KOMBI / CAS"),
@@ -304,11 +293,10 @@ namespace BmwDeepObd
         private void Route(string title,string subtitle,Action action,bool gated=true)
         {
             var row=new LinearLayout(this){Orientation=Orientation.Horizontal};row.SetGravity(GravityFlags.CenterVertical);
-            row.Background=BavarianUi.TouchSurface(this,BavarianUi.Surface,14);row.SetPadding(Dp(14),Dp(BavarianUi.Compact(this)?4:7),Dp(14),Dp(BavarianUi.Compact(this)?8:12));row.SetMinimumHeight(Dp(BavarianUi.Compact(this)?44:50));
-            var bar=new View(this);bar.Background=BavarianUi.Shape(this,BavarianUi.Blue,2);row.AddView(bar,new LinearLayout.LayoutParams(Dp(3),Dp(30)){RightMargin=Dp(12)});
+            row.Background=BavarianUi.TouchSurface(this,BavarianUi.Surface,14);row.SetPadding(Dp(14),Dp(8),Dp(14),Dp(8));row.SetMinimumHeight(Dp(52));
             var labels=new LinearLayout(this){Orientation=Orientation.Vertical};
-            labels.AddView(BavarianUi.Text(this,title,15,true));labels.AddView(BavarianUi.Text(this,subtitle,11));row.AddView(labels,new LinearLayout.LayoutParams(0,-2,1));
-            var arrow=BavarianUi.Text(this,"›",24,true);arrow.SetTextColor(BavarianUi.Blue);row.AddView(arrow);
+            labels.AddView(BavarianUi.Text(this,title,16,true));if(!string.IsNullOrWhiteSpace(subtitle))labels.AddView(BavarianUi.Text(this,subtitle,12));row.AddView(labels,new LinearLayout.LayoutParams(0,-2,1));
+            var arrow=BavarianUi.Text(this,"›",24,true);arrow.SetTextColor(BavarianUi.Muted);row.AddView(arrow);
             row.Clickable=true;row.Focusable=true;row.ContentDescription=title+". "+subtitle;row.Click+=(s,e)=>{if(!gated||_ready){BavarianUi.Feedback(row);action();}};
             _body.AddView(row,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(8)});
             if(gated){_gated.Add(row);row.Enabled=_ready;row.Alpha=_ready?1f:0.55f;}
@@ -364,15 +352,9 @@ namespace BmwDeepObd
                 bool bt=BavarianConnection.IsBluetooth(this),ready=BavarianConnection.Ready(this,Manager,endpoint);
                 string state=ready?(bt?"bt selected":"usb ready"):"not ready";
                 if(_lastConnectionState!=state){_lastConnectionState=state;BavarianConnection.Log(this,state);}
-                string status=ready?(bt?T("● Bluetooth selected · ECU not checked","● Bluetooth выбран · ECU не проверен"):T("● Adapter connected · ECU not checked","● Адаптер подключён · ECU не проверен")):T("○ Not connected","○ Нет подключения");
-                var past=GetSharedPreferences("bavarian_overview",FileCreationMode.Private);
-                string last=past.GetString("last_ecu_reply",""),lastTime=past.GetString("last_ecu_reply_time","");
-                if(!string.IsNullOrEmpty(last))
-                {
-                    status=(ready?T("● Adapter available","● Адаптер доступен"):T("○ Not connected","○ Нет подключения"))+"\n"+T("Last successful ECU reply (historical): ","Последний успешный ответ ECU (история): ")+last+" · "+lastTime;
-                }
+                string status=ready?(bt?T("Bluetooth · ECU not checked","Bluetooth · ECU не проверен"):T("K+DCAN · adapter ready","K+DCAN · адаптер готов")):T("Not connected","Нет подключения");
                 if(_usb.Text!=status){_usb.Text=status;_usb.SetTextColor(ready?BavarianUi.Warning:BavarianUi.Muted);}
-                if(_connect!=null){string label=ready?T("Connection settings","Управление подключением"):T("Connect","Подключить");if(_connect.Text!=label)_connect.Text=label;if(!_connect.Enabled)_connect.Enabled=true;}
+                if(_connect!=null){string label=ready?T("Connection","Подключение"):T("Connect","Подключить");if(_connect.Text!=label)_connect.Text=label;if(!_connect.Enabled)_connect.Enabled=true;}
             }
             catch(Exception){_usb.Text=T("Connection check failed","Ошибка соединения");}
         }

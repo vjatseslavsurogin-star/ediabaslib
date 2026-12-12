@@ -293,7 +293,7 @@ namespace BmwDeepObd
         private int Dp(int n)=>(int)(n*Resources.DisplayMetrics.Density+0.5f);
         public BavarianLivePanel(Context context,bool gearbox):base(context)
         {
-            _ru=BavarianLanguage.IsRussian(context);_gearbox=gearbox;var prefs=context.GetSharedPreferences("bavarian_dashboard",FileCreationMode.Private);_displayMode=Math.Clamp(prefs.GetInt("display_mode",prefs.GetBoolean("gauges",true)?0:1),0,2);
+            _ru=BavarianLanguage.IsRussian(context);_gearbox=gearbox;var prefs=context.GetSharedPreferences("bavarian_dashboard",FileCreationMode.Private);_displayMode=1;
             Orientation=Orientation.Vertical;
             SetPadding(Dp(0),Dp(10),Dp(0),Dp(10));SetBackgroundColor(BavarianUi.Bg);
             _title=new TextView(context){TextSize=14};_title.SetTextColor(BavarianUi.Blue);AddView(_title);
@@ -329,10 +329,10 @@ namespace BmwDeepObd
                 }
                 var card=new LinearLayout(Context){Orientation=_displayMode==2?Orientation.Horizontal:Orientation.Vertical};card.SetGravity(GravityFlags.CenterVertical);card.SetPadding(Dp(8),Dp(5),Dp(8),Dp(5));
                 card.Background=BavarianUi.Shape(Context,BavarianUi.Surface,14);
-                var accent=new View(Context);accent.Background=BavarianUi.Shape(Context,BavarianUi.Blue,2);if(_displayMode!=2)card.AddView(accent,new LinearLayout.LayoutParams(Dp(24),Dp(3)){BottomMargin=Dp(7)});
+                
                 var lp=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WrapContent,1);lp.SetMargins(Dp(4),0,Dp(4),0);row.AddView(card,lp);
                 var label=new TextView(Context){Text=BavarianLiveFrame.Label(jobs[i],_ru),TextSize=12};label.SetMinLines(1);label.SetTextColor(BavarianUi.Muted);if(_displayMode==2)card.AddView(label,new LinearLayout.LayoutParams(0,-2,1));else card.AddView(label);
-                var readout=BavarianUi.Text(Context,"—",_displayMode==2?16:21,true);readout.SetTypeface(Typeface.Monospace,TypefaceStyle.Bold);readout.SetTextColor(BavarianUi.White);var reading=new LinearLayout(Context){Orientation=Orientation.Vertical};reading.AddView(readout);var unitLabel=BavarianUi.Text(Context,"",12);reading.AddView(unitLabel);card.AddView(reading);_units[jobs[i]]=unitLabel;
+                var readout=BavarianUi.Text(Context,"—",_displayMode==2?16:21,true);readout.SetTextColor(BavarianUi.White);var reading=new LinearLayout(Context){Orientation=Orientation.Vertical};reading.AddView(readout);var unitLabel=BavarianUi.Text(Context,"",12);reading.AddView(unitLabel);card.AddView(reading);_units[jobs[i]]=unitLabel;
                 _readouts[jobs[i]]=readout;
                 double max=jobs[i] switch {"STATUS_MOTORDREHZAHL"=>5000,"STATUS_TURBINENDREHZAHL"=>5000,"STATUS_LADEDRUCK_IST" or "STATUS_LADEDRUCK_SOLL"=>3000,"STATUS_RAILDRUCK_IST" or "STATUS_RAILDRUCK_SOLL"=>2000,"STATUS_KUEHLMITTELTEMPERATUR" or "STATUS_GETRIEBETEMPERATUR"=>130,"STATUS_UBATT" or "STATUS_BATTERIESPANNUNG"=>16,_=>0};
                 if(_displayMode==0&&max>0){var gauge=new BavarianGauge(Context,max);card.AddView(gauge,new LinearLayout.LayoutParams(-1,Dp(64)));_gauges[jobs[i]]=gauge;}
@@ -350,6 +350,7 @@ namespace BmwDeepObd
         public void UpdateFrame(BavarianLiveFrame frame)
         {
             if(_selection.Length==0)ShowSelection(frame.Samples.Select(s=>s.Job).ToArray());
+            foreach(var pair in _readouts.Where(x=>!frame.Samples.Any(s=>s.Job==x.Key))){pair.Value.Text="—";if(_units.TryGetValue(pair.Key,out var unit))unit.Text="";if(_gauges.TryGetValue(pair.Key,out var gauge))gauge.SetValue(null);}
             _title.Text=(frame.Demo?"DEMO · simulated":"ECU · "+frame.Variant)+" · "+frame.ElapsedSeconds.ToString("0.0",CultureInfo.InvariantCulture)+" s";
             foreach(var s in frame.Samples)
             {
