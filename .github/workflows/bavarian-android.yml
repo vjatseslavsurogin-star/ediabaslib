@@ -128,6 +128,19 @@ jobs:
           }
           $apk = Get-ChildItem BmwDeepObd/bin -Recurse -Filter '*-Signed.apk'
           if (@($apk).Count -ne 1) { throw 'Expected exactly one signed debug APK.' }
+          # Validate actual APK metadata before publishing, not only project properties.
+          [xml]$versionProject = Get-Content 'BmwDeepObd/BmwDeepObd.csproj' -Raw
+          $expectedName = $versionProject.SelectSingleNode('//ApplicationDisplayVersion').InnerText
+          $expectedCode = $versionProject.SelectSingleNode('//ApplicationVersion').InnerText
+          $aapt = Get-ChildItem (Join-Path $env:ANDROID_HOME 'build-tools') -Recurse -Filter aapt.exe | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $aapt) { throw 'Android aapt.exe not found' }
+          $badging = & $aapt.FullName dump badging $apk.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect actual APK manifest' }
+          $packageLine = $badging | Where-Object { $_ -like 'package:*' } | Select-Object -First 1
+          if (-not $packageLine -or -not $packageLine.Contains("versionCode='$expectedCode'") -or -not $packageLine.Contains("versionName='$expectedName'") -or -not $packageLine.Contains("name='org.bavarian.diagnostics'")) {
+            throw "Unexpected APK manifest: $packageLine ; expected $expectedName ($expectedCode)"
+          }
+          Write-Host "Verified APK manifest: $packageLine"
           New-Item -ItemType Directory -Force artifacts | Out-Null
           $apk | Copy-Item -Destination artifacts
           Add-Type -AssemblyName System.IO.Compression.FileSystem
