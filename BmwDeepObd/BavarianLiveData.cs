@@ -81,7 +81,7 @@ namespace BmwDeepObd
                 "STATUS_MOTORSOLLMOMENT"=>ru?"Момент двигателя · цель (EGS)":"Engine torque target (EGS)",
                 "STATUS_BATTERIESPANNUNG"=>ru?"Напряжение EGS":"EGS voltage",
                 "STATUS_WK"=>ru?"Муфта гидротрансформатора":"Converter clutch",
-                _=>job};
+                _=>BavarianUnifiedCatalog.Label(job,ru)??job};
         }
         public static string Display(string job,double value,string unit,bool ru)
         {
@@ -316,7 +316,7 @@ namespace BmwDeepObd
             SetPadding(Dp(0),Dp(10),Dp(0),Dp(10));SetBackgroundColor(BavarianUi.Bg);
             _title=new TextView(context){TextSize=14};_title.SetTextColor(BavarianUi.Blue);AddView(_title);
             _tiles=new LinearLayout(context){Orientation=Orientation.Vertical};AddView(_tiles);
-            if(gearbox){_slip=BavarianUi.Text(context,"",14,true);AddView(_slip);_slip.Visibility=ViewStates.Gone;}
+            _slip=BavarianUi.Text(context,"",14,true);AddView(_slip);_slip.Visibility=ViewStates.Gone;
             if(!gearbox)
             {
                 _boost=new BavarianTrend(context,_ru?"Наддув / mbar · факт / цель":"Boost / mbar · actual / target");
@@ -332,7 +332,7 @@ namespace BmwDeepObd
         public void ShowSelection(string[] jobs)
         {
             _selection=jobs.ToArray();_tiles.RemoveAllViews();_readouts.Clear();_units.Clear();
-            if(_slip!=null){_slip.Visibility=jobs.Contains("STATUS_MOTORDREHZAHL")&&jobs.Contains("STATUS_TURBINENDREHZAHL")?ViewStates.Visible:ViewStates.Gone;_slip.Text=_ru?"Разность оборотов: —":"Speed difference: —";}
+            if(_slip!=null){_slip.Visibility=(jobs.Contains("EGS_RPM")||_gearbox&&jobs.Contains("STATUS_MOTORDREHZAHL"))&&jobs.Contains("STATUS_TURBINENDREHZAHL")?ViewStates.Visible:ViewStates.Gone;_slip.Text=_ru?"Разность оборотов: —":"Speed difference: —";}
             bool injectors=jobs.Contains(BavarianLiveFrame.InjectorJob);
             if(_cylinders!=null){_cylinders.Visibility=injectors?ViewStates.Visible:ViewStates.Gone;_cylinders.ClearValues();}
             jobs=jobs.Where(j=>j!=BavarianLiveFrame.InjectorJob).ToArray();
@@ -384,18 +384,18 @@ namespace BmwDeepObd
             if(_selection.Length==0)ShowSelection(frame.Samples.Select(s=>s.Job).ToArray());
             var seen=new HashSet<string>(frame.Samples.Select(s=>s.Job),StringComparer.Ordinal);
             foreach(var pair in _readouts.Where(x=>!seen.Contains(x.Key))){if(pair.Value.Text!="—")pair.Value.Text="—";if(_units.TryGetValue(pair.Key,out var unit)&&unit.Text!="")unit.Text="";}
-            _title.Text=(frame.Demo?"DEMO · simulated":"ECU · "+frame.Variant)+" · "+frame.ElapsedSeconds.ToString("0.0",CultureInfo.InvariantCulture)+" s";
+            _title.Text=(frame.Demo?"DEMO · simulated":frame.Variant=="VEHICLE"?(_ru?"Последовательное чтение":"Sequential readings"):"ECU · "+frame.Variant)+" · "+frame.ElapsedSeconds.ToString("0.0",CultureInfo.InvariantCulture)+" s";
             foreach(var s in frame.Samples)
             {
                 if(!_readouts.TryGetValue(s.Job,out var value))continue;
-                string unit=s.Unit=="deg C"||s.Unit=="Grad C"?"°C":s.Unit=="hPa"?"mbar":s.Unit;
+                string unit=s.Unit=="deg C"||s.Unit=="Grad C"||s.Unit=="Grad Celsius"?"°C":s.Unit=="hPa"?"mbar":s.Unit;
                 string fmt=s.Job=="STATUS_MOTORDREHZAHL"||s.Job=="STATUS_ISTGANG"?"0":s.Unit=="V"?"0.00":"0.0";
                 string next=string.IsNullOrWhiteSpace(s.StateText)?s.Value.ToString(fmt,CultureInfo.InvariantCulture):s.StateText.Trim();if(value.Text!=next)value.Text=next;
                 if(_units.TryGetValue(s.Job,out var unitView)){string detail=string.IsNullOrWhiteSpace(s.StateText)?unit:"";if(unitView.Text!=detail)unitView.Text=detail;}
             }
             if(_slip!=null&&_slip.Visibility==ViewStates.Visible)
             {
-                var engine=frame.Samples.FirstOrDefault(s=>s.Job=="STATUS_MOTORDREHZAHL");
+                var engine=frame.Samples.FirstOrDefault(s=>s.Job==(_gearbox?"STATUS_MOTORDREHZAHL":"EGS_RPM"));
                 var turbine=frame.Samples.FirstOrDefault(s=>s.Job=="STATUS_TURBINENDREHZAHL");
                 bool valid=engine!=null&&turbine!=null&&engine.Unit=="U/min"&&turbine.Unit=="U/min"&&Math.Abs((engine.Time-turbine.Time).TotalMilliseconds)<=500;
                 _slip.Text=(_ru?"Разность оборотов (последовательные замеры): ":"Speed difference (sequential readings): ")+(valid?(engine.Value-turbine.Value).ToString("0",CultureInfo.InvariantCulture)+" rpm":"—");

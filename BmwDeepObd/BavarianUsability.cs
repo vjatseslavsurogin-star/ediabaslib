@@ -12,7 +12,7 @@ namespace BmwDeepObd
         internal static bool CanOfferClear(bool busy,bool permitted,bool bluetooth,bool dde,bool egs,string[] scope)=>!busy&&permitted&&!bluetooth&&dde&&(scope==null||scope.Contains("d_motor.grp")||(egs&&scope.Contains("d_egs.grp")));
         internal static int OwnerTab(string mode)=>mode switch {
             "smart_scan" or "vehicle_scan" or "faults" or "history" or "selected_scan" or "fault_engine" or "fault_gearbox" or "fault_chassis" or "fault_climate" or "fault_body" or "service" or "pdf"=>1,
-            "live_engine" or "live_egs" or "injectors" or "logs" or "demo"=>2,
+            "live_vehicle" or "live_engine" or "live_egs" or "injectors" or "logs" or "demo"=>2,
             "battery" or "battery_read" or "cbs" or "ima" or "mileage" or "glow" or "adaptations" or "health"=>3,
             "discovery" or "ecu_info"=>0,
             _=>4};

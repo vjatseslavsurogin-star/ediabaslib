@@ -125,6 +125,7 @@ namespace BmwDeepObd
             _ru=BavarianLanguage.IsRussian(this);
             string requested=Intent?.GetStringExtra("bavarian_mode");
             if(requested=="discovery"){CreateDiscovery();return;}
+            if(requested=="live_vehicle"){CreateUnifiedLive();return;}
             _smartScan=requested=="smart_scan"||requested=="vehicle_scan";
             _autoScanPending=savedInstanceState==null&&_smartScan&&(Intent?.GetBooleanExtra("bavarian_autostart",false)??false);
             if(IsMaintenanceMode(requested)){CreateMaintenance(requested);return;}
@@ -272,6 +273,7 @@ namespace BmwDeepObd
         private void Refresh()
         {
             UpdateDiagnosticScreenPower();
+            if(_unified){RefreshUnifiedLive();return;}
             if(_discovery){RefreshDiscovery();return;}
             RefreshTestExportButton();
             if(_busyIndicator!=null)_busyIndicator.Visibility=_busy?ViewStates.Visible:ViewStates.Gone;

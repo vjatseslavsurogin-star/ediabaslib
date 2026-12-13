@@ -101,6 +101,12 @@ namespace BmwDeepObd
                 if(!write&&_maintenanceMode=="battery"&&!result.Incomplete&&result.Soc.HasValue)GetSharedPreferences("bavarian_overview",FileCreationMode.Private).Edit().PutString("battery_soc",result.Soc.Value.ToString("0.#",CultureInfo.InvariantCulture)+"%").PutString("battery_soc_time",DateTime.Now.ToString("dd.MM HH:mm",CultureInfo.InvariantCulture)).Apply();
                 if(_maintenanceMode=="cbs"&&!result.Incomplete&&!token.IsCancellationRequested&&!d.Bluetooth&&result.CbsDdeIdentity!=null)
                 {_cbsPositions=result.CbsPositions;_cbsDdeIdentity=result.CbsDdeIdentity;_cbsEndpoint=d.DeviceName;_cbsReadAt=SystemClock.ElapsedRealtime();}
+                if(!write&&_maintenanceMode=="cbs"&&!result.Incomplete&&!token.IsCancellationRequested&&result.Cards.Count>0)
+                {
+                    var oil=result.Cards.Where(x=>BavarianUsability.ServiceName(x.Label)==BavarianCbsPresentation.Label("Motoroel",_ru)).Select(x=>BavarianCompactPresentation.Cbs(x.Value,_ru)).Distinct().ToArray();
+                    string summary=oil.Length==1?BavarianCbsPresentation.Label("Motoroel",_ru)+": "+oil[0]:T("Service entries read","Сервисные записи считаны");
+                    GetSharedPreferences("bavarian_overview",FileCreationMode.Private).Edit().PutString("cbs_overview",summary).PutString("cbs_overview_time",DateTime.Now.ToString("dd.MM.yyyy HH:mm",CultureInfo.InvariantCulture)).Apply();
+                }
                 RenderMaintenanceCards(result);
                 _output.Visibility=write||_maintenanceCards==null?ViewStates.Visible:ViewStates.Gone;
                 if(!write&&result.Identity!=null&&!result.Incomplete&&!token.IsCancellationRequested)
