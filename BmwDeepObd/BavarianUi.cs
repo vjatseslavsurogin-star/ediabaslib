@@ -67,11 +67,11 @@ namespace BmwDeepObd
         internal static TextView Text(Context c,string text,int size,bool title=false)
         {
             var t=new TextView(c){Text=text,TextSize=size};t.SetTextColor(title?White:Muted);
-            t.SetTypeface(title?TitleTypeface.Value:BodyTypeface.Value,TypefaceStyle.Normal);if(title&&size>=24){t.LetterSpacing=-0.025f;t.SetTypeface(Typeface.Create("sans-serif",TypefaceStyle.Bold));}return t;
+            t.SetTypeface(title?TitleTypeface.Value:BodyTypeface.Value,TypefaceStyle.Normal);if(title&&size>=24){t.LetterSpacing=-0.025f;t.SetTypeface(Typeface.Create("sans-serif",TypefaceStyle.Bold),TypefaceStyle.Bold);}return t;
         }
         internal static void Style(Button b,bool primary=false)
         {
-            var c=b.Context;b.SetAllCaps(false);b.TextSize=16;b.SetTextColor(White);b.SetTypeface(TitleTypeface.Value);b.StateListAnimator=null;b.Elevation=0;
+            var c=b.Context;b.SetAllCaps(false);b.TextSize=16;b.SetTextColor(White);b.SetTypeface(TitleTypeface.Value,TypefaceStyle.Normal);b.StateListAnimator=null;b.Elevation=0;
             var states=new StateListDrawable();
             states.AddState(new[]{-Android.Resource.Attribute.StateEnabled},Shape(c,Line,16));
             states.AddState(new[]{Android.Resource.Attribute.StatePressed},Shape(c,primary?Color.ParseColor("#C79048"):Selected,16));
@@ -126,7 +126,7 @@ namespace BmwDeepObd
         internal static void HeaderAction(LinearLayout body,Button button,string description)
         {
             if(body.Parent is not ScrollView scroll||scroll.Parent is not LinearLayout root||root.GetChildAt(0) is not LinearLayout header||button.Parent is not LinearLayout old)return;
-            old.RemoveView(button);button.Text="⋯";button.ContentDescription=description;button.TextSize=24;button.SetPadding(0,0,0,0);button.SetMinHeight(Dp(body.Context,48));button.SetMinimumWidth(0);header.AddView(button,new LinearLayout.LayoutParams(Dp(body.Context,48),Dp(body.Context,48)),1);
+            old.RemoveView(button);button.Text="⋯";button.ContentDescription=description;button.TextSize=24;button.SetPadding(0,0,0,0);button.SetMinHeight(Dp(body.Context,48));button.SetMinimumWidth(0);header.AddView(button,1,new LinearLayout.LayoutParams(Dp(body.Context,48),Dp(body.Context,48)));
         }
         internal static View Symbol(Context c,int kind,Color color)=>new NavIcon(c,kind,color);
         private sealed class NavIcon:View
