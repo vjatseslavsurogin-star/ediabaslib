@@ -291,7 +291,8 @@ namespace BmwDeepObd
         private TextView _clearHint;
         private TextView AddText(string text,int size)
         {
-            var v=BavarianUi.Text(this,text,size,size>=24);
+            int fontSize=size>=24?32:size;
+            var v=BavarianUi.Text(this,text,fontSize,size>=24);
             v.SetTextIsSelectable(true);
             var lp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent,ViewGroup.LayoutParams.WrapContent){TopMargin=Dp(12)};
             _body.AddView(v,lp);return v;
@@ -319,7 +320,7 @@ namespace BmwDeepObd
                 if(_busy&&(!permitted||device?.DeviceName!=_activeDevice))_cancel?.Cancel();
                 if(_faultScreen&&(!permitted||(_scanDevice!=null&&device?.DeviceName!=_scanDevice)))_scanIdentities.Clear();
                 _state.SetTextColor(_busy?BavarianUi.Blue:!permitted?BavarianUi.Muted:_identified==null?BavarianUi.Warning:BavarianUi.Green);
-                _state.Text=_busy?T("● Reading…","● Чтение…"):!permitted?T("○ Not connected · Home","○ Нет подключения · Главная"):_identified==null?T("● Adapter connected · ECU not checked","● Адаптер подключён · ECU не проверен"):T("● ECU identified","● ECU определён");
+                _state.Text=_busy?T("● Reading…","● Чтение…"):!permitted?T("○ Disconnected","○ Нет подключения"):_identified==null?T("● Adapter ready · ECU unchecked","● Адаптер готов · ECU не проверен"):T("● ECU identified","● ECU определён");
             }
             catch(Exception){_state.Text=T("USB check failed.","Ошибка проверки USB.");ResetIdentity();_cancel?.Cancel();}
             _permission.Enabled=!_busy;
@@ -438,7 +439,7 @@ namespace BmwDeepObd
                 using var output=ContentResolver.OpenOutputStream(data.Data,"wt");
                 if(output==null)throw new IOException("Unable to open CSV destination");
                 input.CopyTo(output);
-                _output.Text=T("CSV exported.","CSV сохранён.");
+                _output.Text=T("CSV exported.","CSV сохранён.");Toast.MakeText(this,_output.Text,ToastLength.Short).Show();
             }
             catch(Exception ex){_output.Text=Describe(ex);}
         }

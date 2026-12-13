@@ -6,6 +6,8 @@ namespace BmwDeepObd
 {
     internal static class BavarianUsability
     {
+        internal static string ServiceName(string label){int p=label.LastIndexOf(" · ",StringComparison.Ordinal);return p<0?label:label.Substring(0,p);}
+        internal static string ServiceSource(string label){int p=label.LastIndexOf(" · ",StringComparison.Ordinal);return p<0?"ECU":label.Substring(p+3);}
         internal static int?[] FaultCounts(IEnumerable<string> source,bool comparable)
         {
             var states=source.ToArray();

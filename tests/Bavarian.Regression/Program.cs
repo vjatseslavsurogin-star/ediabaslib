@@ -156,4 +156,7 @@ Check(!BavarianCbsReset.Verified(oilBefore,oilAfter with {Identity="other"}),"CB
 Check(!BavarianCbsReset.Verified(oilBefore,oilAfter with {Availability=99}),"CBS ambiguous result rejected");
 cbsOil["COU_RSTG_BOS_MESS_WERT"]="30";
 Check(BavarianCbsReset.Parse("d_motor.grp","d50m57e0.prg","id",cbsOil)==null,"CBS counter limit");
+Check(BavarianUsability.ServiceName("Engine oil · DDE")=="Engine oil","CBS grouped by service name");
+Check(BavarianUsability.ServiceSource("Engine oil · KOMBI")=="KOMBI","CBS retains source");
+Check(BavarianUsability.ServiceName("Engine oil")== "Engine oil","CBS label without source preserved");
 Console.WriteLine($"{count} checks passed.");

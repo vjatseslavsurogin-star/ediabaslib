@@ -13,7 +13,7 @@ using AndroidX.AppCompat.App;
 using EdiabasLib;
 namespace BmwDeepObd
 {
-    [Activity(Label="@string/app_name",MainLauncher=true,Exported=true,Name=ActivityCommon.AppNameSpace+"."+nameof(BavarianHomeActivity))]
+    [Activity(Label="@string/app_name",MainLauncher=true,Exported=true,Theme="@style/BavarianLaunchTheme",Name=ActivityCommon.AppNameSpace+"."+nameof(BavarianHomeActivity))]
     public class BavarianHomeActivity : AppCompatActivity
     {
         private LinearLayout _body;
@@ -398,7 +398,7 @@ namespace BmwDeepObd
                 bool bt=BavarianConnection.IsBluetooth(this),ready=BavarianConnection.Ready(this,Manager,endpoint);
                 string state=ready?(bt?"bt selected":"usb ready"):"not ready";
                 if(_lastConnectionState!=state){_lastConnectionState=state;BavarianConnection.Log(this,state);}
-                string status=ready?(bt?T("Bluetooth · ECU not checked","Bluetooth · ECU не проверен"):T("K+DCAN · adapter ready","K+DCAN · адаптер готов")):T("Not connected","Нет подключения");
+                string status=ready?(bt?T("Bluetooth · ECU not checked","Bluetooth · ECU не проверен"):T("● K+DCAN ready","● K+DCAN готов")):T("○ Disconnected","○ Нет подключения");
                 if(_usb.Text!=status){_usb.Text=status;_usb.SetTextColor(ready?BavarianUi.Warning:BavarianUi.Muted);}
                 if(_connect!=null){string label=ready?T("Connection","Подключение"):T("Connect","Подключить");if(_connect.Text!=label)_connect.Text=label;if(!_connect.Enabled)_connect.Enabled=true;}
             }
