@@ -91,7 +91,9 @@ namespace BmwDeepObd
         private static readonly string[] GearboxExtra = { "STATUS_WH_POSITION", "STATUS_GETRIEBEPOSITION", "STATUS_TURBINENDREHZAHL", "STATUS_MOTORDREHZAHL", "STATUS_WK", "STATUS_ABTRIEBSDREHZAHL", "STATUS_FAHRPEDALWINKEL", "STATUS_MOTORISTMOMENT", "STATUS_MOTORSOLLMOMENT", "STATUS_BATTERIESPANNUNG" };
         private Button _live, _stopLive, _extra, _csv;
         private BavarianLivePanel _panel;
-        private string _csvExport;
+        private string _csvExport,_sessionCsv;
+        private bool _autoScanPending;
+        private ProgressBar _scanProgress;
         private bool _liveRunning;
         private int _liveGeneration;
         private string CsvDir=>Path.Combine(FilesDir.AbsolutePath,"bavarian-csv");
@@ -124,6 +126,7 @@ namespace BmwDeepObd
             string requested=Intent?.GetStringExtra("bavarian_mode");
             if(requested=="discovery"){CreateDiscovery();return;}
             _smartScan=requested=="smart_scan"||requested=="vehicle_scan";
+            _autoScanPending=savedInstanceState==null&&_smartScan&&(Intent?.GetBooleanExtra("bavarian_autostart",false)??false);
             if(IsMaintenanceMode(requested)){CreateMaintenance(requested);return;}
             _health=requested=="health";
             _scopedGroups=requested switch {"fault_engine"=>new[]{"d_motor.grp"},"fault_gearbox"=>new[]{"d_egs.grp"},"fault_chassis"=>new[]{"d_dsc.grp"},"fault_climate"=>new[]{"d_klima.grp"},"fault_body"=>new[]{"d_cas.grp","d_kombi.grp","d_lm.grp","d_ccc.grp","d_pdc.grp"},_=>null};
@@ -164,6 +167,8 @@ namespace BmwDeepObd
                 BavarianUi.Style(_scanAll,true);
                 _cancelScan=AddButton(T("Stop","Остановить"),(s,e)=>_cancel?.Cancel());
                 _retryScan=AddButton(T("Retry modules","Повторить блоки"),async(s,e)=>{var unconfirmed=_faultPanel.UnconfirmedModules();var retry=(_lastScanTargets??Array.Empty<string>()).Where(g=>unconfirmed.Contains(BavarianScanCatalog.Module(g))).ToArray();if(retry.Length>0)await ScanFaultsAsync(retry);});_retryScan.Visibility=ViewStates.Gone;
+                _scanProgress=new ProgressBar(this,null,Android.Resource.Attribute.ProgressBarStyleHorizontal){Max=100,Progress=0,Visibility=ViewStates.Gone};
+                _body.AddView(_scanProgress,new LinearLayout.LayoutParams(-1,Dp(8)));
                 _output=AddText("",14);
                 _faultPanel=new BavarianFaultPanel(this,_ru);
                 if(!_serviceScreen)_body.AddView(_faultPanel);
@@ -176,7 +181,7 @@ namespace BmwDeepObd
                 _historyButton.Visibility=share.Visibility=ViewStates.Gone;
                 _milText.Visibility=_milButton.Visibility=_serviceScreen?ViewStates.Visible:ViewStates.Gone;
                 _clearDde.Visibility=_clearEgs.Visibility=ViewStates.Gone;
-                _clearUnified=AddButton(T("Clear faults","Удалить ошибки"),(s,e)=>ConfirmClearSupported());_clearUnified.Visibility=ViewStates.Gone;
+                _clearUnified=AddButton(T("Clear DDE / EGS faults","Удалить ошибки DDE / EGS"),(s,e)=>ConfirmClearSupported());_clearUnified.Visibility=ViewStates.Gone;
                 _clearHint=AddText("",12);
                 _actions=AddButton(T("More  ···","Ещё  ···"),(s,e)=>ShowFaultActions());
                 if(_serviceScreen){_faultPanel.Visibility=ViewStates.Gone;_body.AddView(_faultPanel);}
@@ -242,7 +247,9 @@ namespace BmwDeepObd
             Refresh();
         }
 
-        protected override void OnResume(){base.OnResume();_visible=true;if(_state!=null)Refresh();if(_poll!=null){_handler.RemoveCallbacks(_poll);_handler.PostDelayed(_poll,1000);}}
+        protected override void OnResume(){base.OnResume();_visible=true;if(_state!=null)Refresh();if(_poll!=null){_handler.RemoveCallbacks(_poll);_handler.PostDelayed(_poll,1000);}
+            if(_autoScanPending){_autoScanPending=false;Intent?.RemoveExtra("bavarian_autostart");_handler.Post(new Java.Lang.Runnable(async()=>{if(_visible&&!IsFinishing&&!IsDestroyed&&!_busy)await ScanFaultsAsync();}));}
+        }
         protected override void OnStop(){_maintenanceIdentity=null;_maintenanceReadAt=0;_visible=false;_scanIdentities.Clear();if(_poll!=null)_handler.RemoveCallbacks(_poll);_cancel?.Cancel();ResetIdentity();base.OnStop();}
         private void ResetIdentity(){bool had=_identified!=null;_identified=null;_deviceName=null;_fingerprint=null;_resolved=null;if(had&&_detected!=null)_detected.Text=T("ECU not currently verified.","Блок сейчас не подтверждён.");if(_confirm!=null&&_confirm.Checked)_confirm.Checked=false;}
         private static readonly object LogLock=new object();
@@ -253,7 +260,9 @@ namespace BmwDeepObd
                 try
                 {
                     if(File.Exists(LogPath)&&new FileInfo(LogPath).Length>512*1024)File.Delete(LogPath);
-                    File.AppendAllText(LogPath,DateTimeOffset.UtcNow.ToString("o",CultureInfo.InvariantCulture)+" "+message+"\n",Encoding.UTF8);
+                    string entry=DateTimeOffset.UtcNow.ToString("o",CultureInfo.InvariantCulture)+" "+message+"\n";
+                    CaptureTestLog(entry);
+                    File.AppendAllText(LogPath,entry,Encoding.UTF8);
                 }
                 catch(IOException){}
                 catch(UnauthorizedAccessException){}
@@ -357,7 +366,7 @@ namespace BmwDeepObd
             var labels=new List<string>();var actions=new List<Action>();
             void Add(Button button,Action action){if(button.Enabled&&button.Visibility!=ViewStates.Visible){labels.Add(button.Text);actions.Add(action);}}
             Add(_milButton,async()=>await ReadMilAsync());
-            Add(_historyButton,ShowHistory);
+            labels.Add(T("History","История"));actions.Add(OpenUnifiedHistory);
             if(!_serviceScreen){labels.Add((_readDetails.Checked?"✓ ":"")+_readDetails.Text);actions.Add(()=>_readDetails.Checked=!_readDetails.Checked);}
             var unconfirmed=_faultPanel.UnconfirmedModules();
             var retry=(_lastScanTargets??Array.Empty<string>()).Where(g=>unconfirmed.Contains(BavarianScanCatalog.Module(g))).ToArray();
@@ -368,13 +377,15 @@ namespace BmwDeepObd
                     .SetMessage(T("Read only these groups. Merge with the current results only if the same VIN is confirmed. Previous history is retained.","Прочитать только эти группы. Объединение с текущим результатом только при подтверждении того же VIN. Предыдущая история сохранится."))
                     .SetPositiveButton(T("Read","Читать"),async(d,a)=>await ScanFaultsAsync(retry)).SetNegativeButton(T("Cancel","Отмена"),(d,a)=>{}).Show());
             }
+            AddTestExport(labels,actions);
             labels.Add(T("Share developer report","Поделиться инженерным отчётом"));actions.Add(ShareReport);
             new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Actions","Действия")).SetItems(labels.ToArray(),(d,a)=>actions[a.Which]()).Show();
         }
         private void ShowLiveActions()
         {
             var labels=new List<string>();var actions=new List<Action>();
-            if(LatestCsv()!=null){labels.Add(T("Export CSV","Экспорт CSV"));actions.Add(ExportCsv);}
+            if(LatestCsv()!=null){labels.Add(T("Export this session CSV","Экспорт CSV этой сессии"));actions.Add(ExportCsv);}
+            AddTestExport(labels,actions);
             labels.Add(T("Developer report","Инженерный отчёт"));actions.Add(ShareReport);
             new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Export","Экспорт")).SetItems(labels.ToArray(),(d,a)=>actions[a.Which]()).Show();
         }
@@ -401,7 +412,7 @@ namespace BmwDeepObd
         }
         private string LatestCsv()
         {
-            try {return Directory.Exists(CsvDir)?Directory.GetFiles(CsvDir,CsvPrefix+"-*.csv").OrderByDescending(x=>x,StringComparer.Ordinal).FirstOrDefault():null;}
+            try {return !string.IsNullOrEmpty(_sessionCsv)&&File.Exists(_sessionCsv)?_sessionCsv:null;}
             catch(IOException){return null;}
         }
         private void ExportCsv()
@@ -417,6 +428,7 @@ namespace BmwDeepObd
         protected override void OnActivityResult(int requestCode,Result resultCode,Intent data)
         {
             base.OnActivityResult(requestCode,resultCode,data);
+            if(requestCode==TestZipRequest){WriteTestZip(resultCode,data);return;}
             if(requestCode!=CsvRequest||resultCode!=Result.Ok||data?.Data==null||_csvExport==null)return;
             try
             {
@@ -452,6 +464,8 @@ namespace BmwDeepObd
             var token=_cancel.Token;
             bool incomplete=false,vinConflict=false;string scanVin=null;var extraReports=new List<string>();
             void ObserveVin(string vin){if(!BavarianScanSnapshot.ValidVin(vin))return;if(scanVin!=null&&scanVin!=vin)vinConflict=true;else scanVin=vin;}
+            BeginTestSession("scan",device.Name,null);
+            if(_scanProgress!=null){_scanProgress.Max=targets.Length;_scanProgress.Progress=0;_scanProgress.Visibility=ViewStates.Visible;}
             Refresh();_output.Text=T("Reading modules...","Чтение блоков...");
             try
             {
@@ -504,6 +518,7 @@ namespace BmwDeepObd
                         _faultPanel.AddFailure(module,moduleCancel.IsCancellationRequested?T("Cancelled / timed out","Отменено / тайм-аут"):Describe(ex),moduleCancel.IsCancellationRequested&&!token.IsCancellationRequested);
                         SaveOverview(module,null,null);
                     }
+                    if(_scanProgress!=null)_scanProgress.Progress=Array.IndexOf(targets,group)+1;
                 }
                 if(_health&&retryTargets==null&&!vinConflict)
                 {
@@ -545,6 +560,7 @@ namespace BmwDeepObd
             }
             finally
             {
+                EndTestSession();
                 _cancel.Dispose();_cancel=null;_busy=false;_activeDevice=null;
                 if(!IsFinishing&&!IsDestroyed)Refresh();
             }
@@ -611,6 +627,7 @@ namespace BmwDeepObd
                     }
                     finally{if(File.Exists(temp))File.Delete(temp);}
                 }
+                CaptureTestReport(title,report,incomplete);
                 // Report is written before the optional comparison snapshot.
                 AtomicWrite(Path.Combine(HistoryDir,name),DateTimeOffset.Now.ToString("o",CultureInfo.InvariantCulture)+"\n"+title+(incomplete?" · INCOMPLETE":"")+"\n\n"+report);
                 if(snapshot!=null)AtomicWrite(Path.Combine(HistoryDir,Path.ChangeExtension(name,".scan.json")),System.Text.Json.JsonSerializer.Serialize(snapshot));
@@ -654,7 +671,7 @@ namespace BmwDeepObd
             try
             {
                 string result=await Task.Run(()=>ReadMil(manager,device.DeviceName,token));
-                if(!IsFinishing&&!IsDestroyed&&_visible){_milText.Text=result;SaveHistory("OBD MIL",result,false);}
+                if(!IsFinishing&&!IsDestroyed&&_visible){_milText.Text=result;_milText.Visibility=ViewStates.Visible;SaveHistory("OBD MIL",result,false);}
             }
             catch(Exception ex){if(!IsFinishing&&!IsDestroyed)_milText.Text=T("MIL: unknown / read failed","Check Engine: неизвестно / не прочитан")+"\n"+Describe(ex);}
             finally{_cancel.Dispose();_cancel=null;_busy=false;_activeDevice=null;if(!IsFinishing&&!IsDestroyed)Refresh();}
@@ -771,11 +788,13 @@ namespace BmwDeepObd
             string csvPath=null;
             if(live)
             {
+                _sessionCsv=null;
                 try
                 {
                     Directory.CreateDirectory(CsvDir);
                     if(Directory.GetFiles(CsvDir).Length>=100)throw new IOException("Local session limit reached.");
-                    csvPath=Path.Combine(CsvDir,CsvPrefix+"-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff",CultureInfo.InvariantCulture)+".csv");
+                    csvPath=Path.Combine(CsvDir,(_injectors?"dde-injectors":CsvPrefix)+"-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff",CultureInfo.InvariantCulture)+".csv");
+                    _sessionCsv=csvPath;
                 }
                 catch(Exception ex){_output.Text=Describe(ex);_liveRunning=false;return;}
                 _panel.PrepareSession(_dashboard?_selectedSignals:BaseSignals);
@@ -786,6 +805,7 @@ namespace BmwDeepObd
             }
             else if(!_dashboard)_panel.Visibility=ViewStates.Gone;
             _activeDevice=device.DeviceName;
+            if(live||operation!="IDENT")BeginTestSession(_injectors?"injectors":operation,device.Name,csvPath);
             Log("START "+operation+" SGBD="+name+" USB="+device.Name);
             _busy=true;_cancel=new CancellationTokenSource();
             _cancel.CancelAfter(live?TimeSpan.FromMinutes(10):TimeSpan.FromSeconds(45));
@@ -799,8 +819,9 @@ namespace BmwDeepObd
                 var result=await Task.Run(()=>Execute(manager,device.DeviceName,name,jobs,expected,expectedVariant,token,live,progress,csvPath));
                 if(IsFinishing||IsDestroyed||!_visible)return;
                 if(token.IsCancellationRequested&&!live){_output.Text=T("Request cancelled.","Запрос отменён.");return;}
-                _output.Text=live?T("Live session ended. Export CSV to save the readings.","Сессия завершена. Сохрани показания через CSV.")+"\n"+result.Text:result.Text;
+                _output.Text=live?T("Session saved · Export in More","Сессия сохранена · экспорт в «Ещё»"):result.Text;
                 _ok+=result.Ok;_failed+=result.Failed;
+                if(live||operation!="IDENT")CaptureTestReport(operation,result.Text,token.IsCancellationRequested);
                 if(operation=="IDENT")
                 {
                     _identified=name;_deviceName=device.DeviceName;_fingerprint=result.Identity;_resolved=result.Variant;
@@ -818,6 +839,7 @@ namespace BmwDeepObd
             }
             finally
             {
+                if(live||operation!="IDENT")EndTestSession();
                 _cancel.Dispose();_cancel=null;_busy=false;_activeDevice=null;_liveRunning=false;
                 if(live&&!IsFinishing&&!IsDestroyed)_panel.MarkStopped(!liveFailed);
                 if(!IsFinishing&&!IsDestroyed)Refresh();

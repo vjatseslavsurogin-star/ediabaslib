@@ -55,7 +55,7 @@ namespace BmwDeepObd
             _summary=TextLine(this,T("No scan performed.","Чтение ещё не выполнено."),16);
             _summary.Background=BavarianUi.Shape(context,BavarianUi.Surface);_summary.SetPadding(Dp(10),Dp(6),Dp(10),Dp(6));
             _countRow=new LinearLayout(context){Orientation=Orientation.Horizontal};
-            string[] labels={T("Active","Активные"),T("Stored","Сохранённые"),T("Other","Прочие")};
+            string[] labels={T("Active","Активные"),T("Stored only","Неактивные"),T("Other","Прочие")};
             Color[] colors={BavarianUi.Danger,BavarianUi.Warning,BavarianUi.Muted};
             for(int i=0;i<3;i++)
             {
@@ -64,7 +64,7 @@ namespace BmwDeepObd
                 cell.AddView(BavarianUi.Text(context,labels[i],11));_countRow.AddView(cell,new LinearLayout.LayoutParams(0,-2,1){RightMargin=Dp(4)});
             }
             AddView(_countRow,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(8)});
-            _filter=new Spinner(context);var filterAdapter=new ArrayAdapter<string>(context,Android.Resource.Layout.SimpleSpinnerItem,new[]{T("Relevant fault records","Актуальные записи"),T("Active","Активные"),T("Stored","Сохранённые"),T("All records","Все записи")});
+            _filter=new Spinner(context);var filterAdapter=new ArrayAdapter<string>(context,Android.Resource.Layout.SimpleSpinnerItem,new[]{T("Relevant fault records","Актуальные записи"),T("Active","Активные"),T("Stored only","Неактивные"),T("All records","Все записи")});
             filterAdapter.SetDropDownViewResource(Android.Resource.Layout.SimpleSpinnerDropDownItem);_filter.Adapter=filterAdapter;AddView(_filter);_filter.Visibility=ViewStates.Gone;
             _moduleFilter=new Spinner(context);AddView(_moduleFilter);_moduleFilter.Visibility=ViewStates.Gone;UpdateModules();
             _search=new EditText(context){Hint=T("Search code, name or module","Поиск кода, названия или блока")};_search.SetSingleLine(true);AddView(_search);_search.Visibility=ViewStates.Gone;
@@ -172,11 +172,11 @@ namespace BmwDeepObd
             var scoped=_results.Where(m=>m.Records!=null&&(selected==null||m.Module==selected)).ToArray();
             bool Matches(ModuleResult m,Dictionary<string,string> f)=>query.Length==0||(m.Module+" "+m.Variant+" "+Code(f)+" "+Description(m,Code(f),f)+" "+Get(f,"F_ORT_TEXT")+" "+Get(f,"F_SYMPTOM_TEXT")).IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0;
             var records=scoped.SelectMany(m=>m.Records.Where(f=>Matches(m,f))).Where(f=>Code(f)!="").ToList();
-            bool any=records.Count>0;
+            bool any=scoped.Any(m=>m.Comparable)||records.Count>0;
             _counts[0].Text=any?records.Count(f=>State(f)=="35").ToString():"—";
-            _counts[1].Text=any?records.Count(f=>State(f)=="33"||State(f)=="35").ToString():"—";
-            _counts[2].Text=any?records.Count(f=>State(f)!="35"&&State(f)!="33").ToString():"—";
-            _summary.Text=T("Read: ","Прочитано: ")+ReadGroupCount+"/"+_planned.Length+" · "+T("Unconfirmed: ","Не подтверждены: ")+(_planned.Length-ReadGroupCount)+"\n"+T("Active records also count as stored.","Активные входят в сохранённые.");
+            _counts[1].Text=any?records.Count(f=>State(f)=="33").ToString():"—";
+            _counts[2].Text=any?records.Count(f=>State(f)!="35"&&State(f)!="33"&&State(f)!="32").ToString():"—";
+            _summary.Text=T("Read: ","Прочитано: ")+ReadGroupCount+"/"+_planned.Length+" · "+T("Unconfirmed: ","Не подтверждены: ")+(_planned.Length-ReadGroupCount);
             if(_moduleStatus.Checked)foreach(string planned in _planned.Where(p=>(selected==null||p==selected)&&!_results.Any(m=>m.Module==p)))TextLine(_cards,planned+" · "+T("Not checked","Не проверен"),13);
             int shown=0,rendered=0;
             foreach(var m in _results)
@@ -193,7 +193,7 @@ namespace BmwDeepObd
                     empty.SetPadding(Dp(12),Dp(10),Dp(12),Dp(10));empty.Background=BavarianUi.Shape(Context,BavarianUi.Surface);
                     continue;
                 }
-                var visible=m.Records.Where(f=>_filter.SelectedItemPosition switch {1=>State(f)=="35",2=>State(f)=="33"||State(f)=="35",3=>true,_=>State(f)!="32"})
+                var visible=m.Records.Where(f=>_filter.SelectedItemPosition switch {1=>State(f)=="35",2=>State(f)=="33",3=>true,_=>State(f)!="32"})
                     .Where(f=>Matches(m,f))
                     .OrderBy(f=>State(f)=="35"?0:State(f)=="33"?1:2).ToList();
                 bool open=query.Length>0||_expandedModules.Contains(m.Module)||selected!=null;

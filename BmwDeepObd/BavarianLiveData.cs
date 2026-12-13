@@ -172,7 +172,8 @@ namespace BmwDeepObd
         private readonly List<(double A,double B)> _history=new List<(double,double)>();
         private readonly Paint _paint=new Paint(PaintFlags.AntiAlias);
         private readonly string _caption;
-        public BavarianTrend(Context context,string caption):base(context){_caption=caption;}
+        public BavarianTrend(Context context,string caption):base(context){_caption=caption;Clickable=true;ContentDescription=caption;Click+=(s,e)=>ShowLarge();}
+        private void ShowLarge(){var copy=new BavarianTrend(Context,_caption){Clickable=false};copy._history.AddRange(_history);var dialog=new AndroidX.AppCompat.App.AlertDialog.Builder(Context).SetTitle(_caption+" · snapshot").SetView(copy).SetPositiveButton("OK",(d,a)=>{}).Create();dialog.Show();copy.LayoutParameters=new Android.Widget.FrameLayout.LayoutParams(-1,(int)(Resources.DisplayMetrics.HeightPixels*0.65));dialog.Window?.SetLayout(-1,-1);}
         public void ClearHistory(){_history.Clear();Invalidate();}
         public void Append(double? a,double? b)
         {
@@ -318,7 +319,7 @@ namespace BmwDeepObd
             bool injectors=jobs.Contains(BavarianLiveFrame.InjectorJob);
             if(_cylinders!=null){_cylinders.Visibility=injectors?ViewStates.Visible:ViewStates.Gone;_cylinders.ClearValues();}
             jobs=jobs.Where(j=>j!=BavarianLiveFrame.InjectorJob).ToArray();
-            int columns=_displayMode==2?1:Resources.Configuration.Orientation==Android.Content.Res.Orientation.Landscape?3:2;
+            int columns=Resources.Configuration.Orientation==Android.Content.Res.Orientation.Landscape?3:2;
             LinearLayout row=null;
             for(int i=0;i<jobs.Length;i++)
             {

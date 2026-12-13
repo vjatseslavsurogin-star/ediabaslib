@@ -48,13 +48,13 @@ namespace BmwDeepObd
             _lastRenderSnapshot=OverviewSnapshot();
             _tab=Math.Max(0,Math.Min(4,_tab));_gated.Clear();_libraryStatus=null;_connect=null;
             BavarianUi.Shell(this,_tab,_ru,i=>{if(i!=_tab||_system!=""){_tab=i;_system="";_systemPage=0;Render();}},out _body);
-            if(_tab==4){var edition=BavarianUi.Text(this,"BAVARIAN DIAGNOSTICS  /  2.5.1",12,true);edition.SetTextColor(BavarianUi.Blue);_body.AddView(edition);}
+            if(_tab==4){var edition=BavarianUi.Text(this,"BAVARIAN DIAGNOSTICS  /  2.5.2",12,true);edition.SetTextColor(BavarianUi.Blue);_body.AddView(edition);}
             string[] titles=_ru?new[]{"Автомобиль","Диагностика","Параметры","Сервис","Настройки"}:new[]{"Vehicle","Diagnostics","Live Data","Service","Settings"};
             Text(_tab==1&&_system!=""?SystemName(_system):titles[_tab],24,true,4);
             if(_tab==0)
             {
                 var connection=Card();_usb=BavarianUi.Text(this,"",14,true);connection.AddView(_usb);
-                _connect=BavarianUi.Action(connection,T("Connect","Подключить"),(s,e)=>{var ep=BavarianConnection.Endpoint(this,Manager);if(BavarianConnection.Ready(this,Manager,ep))ChooseAdapter();else Connect();});
+                _connect=BavarianUi.Action(connection,T("Connect","Подключить"),(s,e)=>ShowConnection());
             }
             else
             {
@@ -88,10 +88,9 @@ namespace BmwDeepObd
                 {
                     var scan=BavarianUi.Action(_body,T("Scan vehicle","Сканировать автомобиль"),(s,e)=>OpenFeature("smart_scan"),true);_gated.Add(scan);
                     Route(T("ECU modules","Блоки ECU"),T("Select modules","Выбор блоков"),ChooseGroups);
-                    Section(T("Systems","Системы"));SystemGrid();
-                    FeatureRoute("discovery");FeatureRoute("ecu_info");
-                    Route(T("Reports","Отчёты"),T("History · PDF","История · PDF"),ShowReports,false);
-                    Route(T("Search functions","Поиск функций"),"",SearchFunctions,false);
+                    Route(T("Vehicle equipment","Комплектация"),T("VIN · FA · ECU discovery","VIN · FA · поиск ECU"),()=>OpenFeature("discovery"));
+                    Route(T("ECU identification","Идентификация ECU"),"",()=>OpenFeature("ecu_info"));
+                    Route(T("History","История"),T("Scans · recordings","Диагностика · записи"),ShowReports,false);
                 }
                 else RenderSystem();
             }
@@ -100,14 +99,13 @@ namespace BmwDeepObd
                 Section(T("Live Data","Текущие параметры"));
                 FeatureRoute("live_engine");FeatureRoute("injectors");
                 FeatureRoute("live_egs");
-                Section(T("Recordings","Записи"));
-                FeatureRoute("logs");
+                Route(T("Recordings","Записи"),"",()=>OpenFeature("logs"),false);
             }
             else if(_tab==3)
             {
                 Section(T("Maintenance & actions","Обслуживание и операции"));
                 FeatureRoute("battery_read");FeatureRoute("cbs");
-                FeatureRoute("health");
+                Route(T("Service overview","Обзор обслуживания"),T("Combined read-only check","Комплексная проверка · чтение"),()=>OpenFeature("health"));
                 FeatureRoute("mileage");
                 Section(T("Engine & transmission","Двигатель и трансмиссия"));FeatureRoute("ima");FeatureRoute("adaptations");FeatureRoute("glow");
             }
@@ -116,21 +114,19 @@ namespace BmwDeepObd
                 Section(T("Appearance","Внешний вид"));
                 var appearance=BavarianUi.Appearance(this);
                 Route(T("Theme","Тема"),appearance=="light"?T("Light","Светлая"):appearance=="dark"?T("Dark","Тёмная"):T("System","Системная"),()=>new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Theme","Тема")).SetSingleChoiceItems(new[]{T("System","Системная"),T("Light","Светлая"),T("Dark","Тёмная")},appearance=="light"?1:appearance=="dark"?2:0,(d,a)=>{GetSharedPreferences("bavarian_home",FileCreationMode.Private).Edit().PutString("appearance",new[]{"system","light","dark"}[a.Which]).Apply();(d as IDialogInterface)?.Dismiss();Recreate();}).Show(),false);
-                AppearanceToggle("fullscreen",T("Full screen · hide status bar","Полный экран · скрыть строку состояния"),false);
                 Section(T("General","Общие"));
                 Route(T("Language","Язык"),_ru?"Русский":"English",()=>new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle("Language / Язык").SetSingleChoiceItems(new[]{"English","Русский"},_ru?1:0,(d,a)=>{BavarianLanguage.SetRussian(this,a.Which==1);_ru=a.Which==1;(d as IDialogInterface)?.Dismiss();Render();}).Show(),false);
-                Route(T("Connection type","Тип подключения"),BavarianConnection.IsBluetooth(this)?"Bluetooth · experimental":"K+DCAN",ChooseAdapter,false);
-                Route(T("Connection log","Журнал соединения"),T("Last 5 events","Последние 5 событий"),()=>new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Connection log","Журнал соединения")).SetMessage(BavarianConnection.History(this)).SetPositiveButton("OK",(d,a)=>{}).Show(),false);
-                Route(T("Animations","Анимации"),GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetBoolean("animations",false)?T("Enabled","Включены"):T("Disabled","Выключены"),()=>{var p=GetSharedPreferences("bavarian_home",FileCreationMode.Private);p.Edit().PutBoolean("animations",!p.GetBoolean("animations",false)).Apply();Render(false);},false);
-                Route(T("Home widgets","Карточки главной"),T("Show or hide saved values","Показать или скрыть данные"),()=>{var p=GetSharedPreferences("bavarian_home",FileCreationMode.Private);p.Edit().PutBoolean("metrics",!p.GetBoolean("metrics",true)).Apply();Render();},false);
+                Route(T("Connection","Подключение"),BavarianConnection.IsBluetooth(this)?"Bluetooth · experimental":"K+DCAN",ShowConnection,false);
+                AppearanceToggle("testing",T("Testing mode","Режим тестирования"),false);
+                if(GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetBoolean("testing",false))
+                {
+                    Route(T("Test checklist","Чек-лист тестов"),T("Local verification progress","Локальный прогресс проверок"),ShowTestChecklist,false);
+                    Route(T("Connection log","Журнал соединения"),T("Last 5 events","Последние 5 событий"),()=>new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Connection log","Журнал соединения")).SetMessage(BavarianConnection.History(this)).SetPositiveButton("OK",(d,a)=>{}).Show(),false);
+                    FeatureRoute("demo");
+                }
                 Route(T("Backup & restore","Резервная копия"),T("Local settings, profile and reports","Локальные настройки, профиль и отчёты"),()=>StartActivity(new Intent(this,typeof(BavarianBackupActivity))),false);
                 Route(T("Favorites","Избранное"),T("Edit shortcuts","Настроить ярлыки"),EditFavorites,false);
-                Section(T("Engineering","Инженерный раздел"));
-                FeatureRoute("demo");
-                Route("DDE",T("Identification and raw ECU details","Идентификация и данные блока"),()=>Open("engine"));
-                Route("EGS",T("Identification and raw ECU details","Идентификация и данные блока"),()=>Open("transmission"));
-                Route(T("Developer mode","Инженерный режим"),T("Manual PRG selection","Ручной выбор PRG"),()=>Open("developer"));
-                Route(T("ECU library","Библиотека ECU"),T("Offline inspection","Просмотр без подключения"),()=>StartActivity(new Intent(this,typeof(BavarianEcuActivity))),false);
+                Route(T("Advanced","Дополнительно"),T("Engineering · display · demo","Инженерные функции · экран · демо"),ShowAdvanced,false);
                 _libraryStatus=Text("",12,false,12);
                 Text("Based on Deep OBD / EdiabasLib · GPL-3.0",12,false,20);
             }
@@ -244,6 +240,36 @@ namespace BmwDeepObd
                     _opening=true;var intent=new Intent(this,typeof(BavarianVehicleActivity));intent.PutExtra("bavarian_mode","selected_scan");intent.PutExtra("bavarian_groups",targets);StartActivity(intent);
                 }).SetNegativeButton(T("Cancel","Отмена"),(d,a)=>{}).Show();
         }
+        private void ShowConnection()
+        {
+            var labels=new[]{T("Connect / grant permission","Подключить / разрешить"),T("Adapter type","Тип адаптера"),T("Connection log","Журнал соединения")};
+            new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Connection","Подключение")).SetItems(labels,(d,a)=>{
+                if(a.Which==0)Connect();else if(a.Which==1)ChooseAdapter();
+                else new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetMessage(BavarianConnection.History(this)).SetPositiveButton("OK",(dd,aa)=>{}).Show();
+            }).Show();
+        }
+        private void ShowTestChecklist()
+        {
+            var keys=new[]{"connection","scan","engine","gearbox","injectors","battery","cbs","exports"};
+            var labels=_ru?new[]{"Подключение","Сканирование","Двигатель","АКПП","Форсунки","АКБ","CBS","Экспорт"}:new[]{"Connection","Scan","Engine","Transmission","Injectors","Battery","CBS","Export"};
+            var prefs=GetSharedPreferences("bavarian_test_checks",FileCreationMode.Private);
+            var checks=keys.Select(k=>prefs.GetBoolean(k,false)).ToArray();
+            new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Verified on vehicle","Проверено на машине"))
+                .SetMultiChoiceItems(labels,checks,(d,a)=>checks[a.Which]=a.IsChecked)
+                .SetPositiveButton(T("Save","Сохранить"),(d,a)=>{var edit=prefs.Edit();for(int i=0;i<keys.Length;i++)edit.PutBoolean(keys[i],checks[i]);edit.Apply();})
+                .SetNegativeButton(T("Cancel","Отмена"),(d,a)=>{}).Show();
+        }
+        private void ShowAdvanced()
+        {
+            var labels=new[]{T("DDE engineering","Инженерный DDE"),T("EGS engineering","Инженерный EGS"),T("Manual PRG","Ручной PRG"),T("ECU library","Библиотека ECU"),"DEMO",T("Search functions","Поиск функций"),T("Full screen","Полный экран"),T("Animations","Анимации"),T("Home widgets","Карточки главной")};
+            new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Advanced","Дополнительно")).SetItems(labels,(d,a)=>{
+                if(a.Which<3){if(_ready)Open(new[]{"engine","transmission","developer"}[a.Which]);}
+                else if(a.Which==3)StartActivity(new Intent(this,typeof(BavarianEcuActivity)));
+                else if(a.Which==4)OpenFeature("demo");
+                else if(a.Which==5)SearchFunctions();
+                else{var key=new[]{"fullscreen","animations","metrics"}[a.Which-6];var prefs=GetSharedPreferences("bavarian_home",FileCreationMode.Private);prefs.Edit().PutBoolean(key,!prefs.GetBoolean(key,key=="metrics")).Apply();Render(false);}
+            }).Show();
+        }
         private void ShowEquipment()=>ChooseFeature(T("ECU modules","Блоки ECU"),new[]{"discovery","ecu_info"});
         private void ShowEngineData()=>ChooseFeature(T("Engine Live Data","Параметры двигателя"),new[]{"live_engine","injectors"});
         private void ShowReports()=>OpenFeature("pdf");
@@ -331,8 +357,16 @@ namespace BmwDeepObd
         }
         private void Open(string mode)
         {
-            if(_opening)return;_opening=true;
-            var intent=new Intent(this,typeof(BavarianVehicleActivity));intent.PutExtra("bavarian_mode",mode);StartActivity(intent);
+            if(_opening)return;
+            if(mode=="smart_scan"||mode=="vehicle_scan")
+            {
+                try{if(!BavarianConnection.Ready(this,Manager,BavarianConnection.Endpoint(this,Manager))){ShowConnection();return;}}
+                catch(Exception){ShowConnection();return;}
+            }
+            _opening=true;
+            var intent=new Intent(this,typeof(BavarianVehicleActivity));intent.PutExtra("bavarian_mode",mode);
+            if(mode=="smart_scan"||mode=="vehicle_scan")intent.PutExtra("bavarian_autostart",true);
+            StartActivity(intent);
         }
         private async Task LoadLibraryAsync()
         {

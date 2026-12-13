@@ -32,16 +32,23 @@ namespace BmwDeepObd
         {
             BavarianUi.ApplyTheme(this);base.OnCreate(saved);SupportActionBar?.Hide();_ru=BavarianLanguage.IsRussian(this);_reports=Intent?.GetBooleanExtra("reports",false)??false;
             BavarianUi.Shell(this,_reports?1:2,_ru,i=>BavarianUi.NavigateHome(this,i),out _body);
-            _body.AddView(BavarianUi.Text(this,_reports?T("Reports & comparison","Отчёты и сравнение"):T("Log viewer","Просмотр логов"),24,true));
+            _body.AddView(BavarianUi.Text(this,T("History","История"),24,true));
+            var tabs=new LinearLayout(this){Orientation=Orientation.Horizontal};_body.AddView(tabs);
+            foreach(bool reports in new[]{true,false})
+            {
+                var tab=new Button(this){Text=reports?T("Scans","Диагностика"):T("Live Data","Параметры")};
+                BavarianUi.Style(tab,_reports==reports);tabs.AddView(tab,new LinearLayout.LayoutParams(0,-2,1));
+                tab.Click+=(s,e)=>{if(_loading||reports==_reports)return;var next=new Intent(this,typeof(BavarianOfflineActivity));next.PutExtra("reports",reports);StartActivity(next);Finish();};
+            }
             _body.AddView(BavarianUi.Text(this,_reports?T("Local reports · may contain VIN.","Локальные отчёты · могут содержать VIN."):T("ECU CSV only. Compare the same variant, parameter and unit over elapsed time; driving conditions may differ.","Только ECU CSV. Сравнение одного варианта, параметра и единицы по времени; условия поездок могут отличаться."),13));
             if(_reports)
             {
-                BavarianUi.Action(_body,T("Choose report","Выбрать отчёт"),(s,e)=>ChooseReport(),true);
+                BavarianUi.Action(_body,T("Saved scans","Сохранённые проверки"),(s,e)=>ChooseReport(),true);
                 BavarianUi.Action(_body,T("Compare two scans","Сравнить две диагностики"),(s,e)=>ChooseComparison());
             }
             else
             {
-                BavarianUi.Action(_body,T("Choose session A","Выбрать сессию A"),(s,e)=>ChooseLog(false),true);
+                BavarianUi.Action(_body,T("Saved recordings","Сохранённые записи"),(s,e)=>ChooseLog(false),true);
                 BavarianUi.Action(_body,T("Choose session B · optional","Выбрать сессию B · необязательно"),(s,e)=>ChooseLog(true));
                 BavarianUi.Action(_body,T("Clear comparison","Очистить сравнение"),(s,e)=>{if(_loading)return;_second=Array.Empty<Sample>();_b="";RenderSignals();});
             }
