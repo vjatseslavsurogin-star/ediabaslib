@@ -48,7 +48,7 @@ namespace BmwDeepObd
             _lastRenderSnapshot=OverviewSnapshot();
             _tab=Math.Max(0,Math.Min(4,_tab));_gated.Clear();_libraryStatus=null;_connect=null;
             BavarianUi.Shell(this,_tab,_ru,i=>{if(i!=_tab||_system!=""){_tab=i;_system="";_systemPage=0;Render();}},out _body);
-            if(_tab==4){var edition=BavarianUi.Text(this,"BAVARIAN DIAGNOSTICS  /  2.5.2",12,true);edition.SetTextColor(BavarianUi.Blue);_body.AddView(edition);}
+            if(_tab==4){var edition=BavarianUi.Text(this,"BAVARIAN DIAGNOSTICS  /  2.5.3",12,true);edition.SetTextColor(BavarianUi.Blue);_body.AddView(edition);}
             string[] titles=_ru?new[]{"Автомобиль","Диагностика","Параметры","Сервис","Настройки"}:new[]{"Vehicle","Diagnostics","Live Data","Service","Settings"};
             Text(_tab==1&&_system!=""?SystemName(_system):titles[_tab],24,true,4);
             if(_tab==0)
@@ -187,7 +187,7 @@ namespace BmwDeepObd
             ("glow",T("Glow system","Свечи накаливания"),T("Fault records","Записи ошибок")),
             ("adaptations",T("Transmission adaptations","Адаптации АКПП"),"GS19A · "+T("Read only","Чтение")),
             ("battery_read",T("Battery","Аккумулятор"),T("Charge · history","Заряд · история")),
-            ("cbs",T("CBS service","Сервисные интервалы"),"CBS · "+T("Read only","Чтение")),
+            ("cbs",T("Service intervals","Сервисные интервалы"),"CBS · "+T("Read / selected resets","Чтение / отдельные сбросы")),
             ("mileage",T("Mileage check","Проверка пробега"),"DDE / KOMBI / CAS"),
             ("ecu_info",T("ECU information","Информация о блоках"),"IDENT · DDE / EGS / KOMBI / CAS"),
             ("engine",T("Engineering · DDE","Инженерный раздел DDE"),"IDENT"),

@@ -22,13 +22,16 @@ namespace BmwDeepObd
         private long _maintenanceReadAt;
         private Button _maintenanceRead,_maintenanceWrite,_maintenanceStop;
         private LinearLayout _maintenanceCards;
+        private List<BavarianCbsReset.Position> _cbsPositions=new List<BavarianCbsReset.Position>();
+        private string _cbsDdeIdentity,_cbsEndpoint;
+        private long _cbsReadAt;
         private static bool IsMaintenanceMode(string mode)=>mode=="battery"||mode=="battery_read"||mode=="cbs"||mode=="ima"||mode=="mileage"||mode=="glow"||mode=="ecu_info";
         private void CreateMaintenance(string mode)
         {
             if(mode=="battery_read")mode="battery"; // unified screen; explicit write confirmation and gates unchanged
             _maintenanceMode=mode;SupportActionBar?.Hide();
             BavarianUi.Shell(this,mode=="battery"||mode=="battery_read"||mode=="cbs"||mode=="ima"?3:1,_ru,i=>{if(_busy){_output.Text=T("Stop the request first.","Сначала остановите запрос.");return;}BavarianUi.NavigateHome(this,i);},out _body);
-            AddText(mode switch {"battery" or "battery_read"=>T("Battery management","Аккумулятор"),"cbs"=>T("CBS service","Сервис CBS"),"ima"=>T("Injector codes","Коды форсунок"),"mileage"=>T("Mileage check","Проверка пробега"),"glow"=>T("Glow system","Свечи накаливания"),_=>T("ECU information","Информация ECU")},26);
+            AddText(mode switch {"battery" or "battery_read"=>T("Battery management","Аккумулятор"),"cbs"=>T("Service intervals","Сервисные интервалы"),"ima"=>T("Injector codes","Коды форсунок"),"mileage"=>T("Mileage check","Проверка пробега"),"glow"=>T("Glow system","Свечи накаливания"),_=>T("ECU information","Информация ECU")},26);
             _state=AddText("",14);
             _maintenanceRead=AddButton(mode=="battery_read"||mode=="battery"?T("Refresh battery","Обновить данные"):T("Read data","Прочитать данные"),async(s,e)=>await MaintenanceAsync(false));BavarianUi.Style(_maintenanceRead,true);
             if(mode=="mileage")AddText(T("Mileage records may be synchronized or stored with offsets. Matching values do not prove authenticity.","Пробеги могут синхронизироваться или храниться со смещением. Совпадение не доказывает подлинность."),13);
@@ -65,6 +68,7 @@ namespace BmwDeepObd
             _state.Text=_busy?T("● Reading / request running","● Выполняется запрос"):ready?usb?T("● Adapter connected","● Адаптер подключён"):T("● Bluetooth selected · experimental","● Bluetooth выбран · тест"):T("○ Not connected · Home","○ Нет подключения · Главная");
             _state.SetTextColor(_busy?BavarianUi.Blue:ready?BavarianUi.Warning:BavarianUi.Muted);
             _maintenanceRead.Enabled=ready&&!_busy;_maintenanceRead.Visibility=_busy?ViewStates.Gone:ViewStates.Visible;_maintenanceStop.Visibility=_busy?ViewStates.Visible:ViewStates.Gone;
+            if(_maintenanceMode=="cbs"&&(!usb||_cbsEndpoint!=GetDevice(Manager)?.DeviceName))InvalidateCbs();
             if(_maintenanceWrite!=null)_maintenanceWrite.Enabled=usb&&!_busy&&_maintenanceIdentity!=null&&SystemClock.ElapsedRealtime()-_maintenanceReadAt<120000;
         }
         private void ConfirmBattery()
@@ -83,6 +87,7 @@ namespace BmwDeepObd
             catch(Exception ex){_output.Text=Describe(ex);return;}
             string identity=_maintenanceIdentity;
             if(write&&(_maintenanceMode!="battery"||d.Bluetooth||identity==null||d.DeviceName!=_maintenanceDevice||SystemClock.ElapsedRealtime()-_maintenanceReadAt>=120000))return;
+            InvalidateCbs();
             _maintenanceIdentity=null;_maintenanceReadAt=0;_busy=true;_activeDevice=d.DeviceName;_cancel=new CancellationTokenSource(TimeSpan.FromSeconds(90));
             BeginTestSession("maintenance-"+_maintenanceMode+(write?"-registration":""),d.Name,null);
             var token=_cancel.Token;RefreshMaintenance();_maintenanceCards?.RemoveAllViews();_output.Text=T("Waiting for ECU…","Ожидание ECU…");
@@ -93,6 +98,8 @@ namespace BmwDeepObd
                 if(IsFinishing||IsDestroyed||!_visible)return;
                 _output.Text=result.Text;
                 if(!write&&_maintenanceMode=="battery"&&result.Soc.HasValue)GetSharedPreferences("bavarian_overview",FileCreationMode.Private).Edit().PutString("battery_soc",result.Soc.Value.ToString("0.#",CultureInfo.InvariantCulture)+"%").PutString("battery_soc_time",DateTime.Now.ToString("dd.MM HH:mm",CultureInfo.InvariantCulture)).Apply();
+                if(_maintenanceMode=="cbs"&&!result.Incomplete&&!token.IsCancellationRequested&&!d.Bluetooth&&result.CbsDdeIdentity!=null)
+                {_cbsPositions=result.CbsPositions;_cbsDdeIdentity=result.CbsDdeIdentity;_cbsEndpoint=d.DeviceName;_cbsReadAt=SystemClock.ElapsedRealtime();}
                 RenderMaintenanceCards(result);
                 _output.Visibility=write||result.Incomplete||result.Cards.Count==0?ViewStates.Visible:ViewStates.Gone;
                 if(!write&&result.Identity!=null&&!result.Incomplete&&!token.IsCancellationRequested)
@@ -120,7 +127,8 @@ namespace BmwDeepObd
         }
         private sealed class MaintenanceResult
         {
-            public string Text,Identity;public bool Incomplete;
+            public string Text,Identity,CbsDdeIdentity;public bool Incomplete;
+            public readonly List<BavarianCbsReset.Position> CbsPositions=new List<BavarianCbsReset.Position>();
             public double? Soc;
             public string BatteryIbsPart;
             public readonly List<(string Label,string Value)> BatteryDetails=new List<(string,string)>();
@@ -189,27 +197,32 @@ namespace BmwDeepObd
                 var reading=BavarianUi.Text(this,shown,15,true);
                 if(_maintenanceMode=="cbs")
                 {
-                    bool overdue=shown.StartsWith(T("Overdue:","Просрочено:"),StringComparison.Ordinal);
-                    bool remaining=shown.EndsWith(T(" remaining"," осталось"),StringComparison.Ordinal);reading.SetTextColor(overdue?BavarianUi.Danger:remaining?BavarianUi.Green:BavarianUi.White);
+                    bool overdue=shown.StartsWith(T("Overdue","Просрочено"),StringComparison.Ordinal);
+                    bool remaining=shown.StartsWith(T("Remaining","Остаток"),StringComparison.Ordinal);reading.SetTextColor(overdue?BavarianUi.Danger:remaining?BavarianUi.Green:BavarianUi.White);
                     card.Background=BavarianUi.TouchSurface(this,BavarianUi.Surface);
-                    card.Clickable=true;card.Focusable=true;card.Click+=(s,e)=>new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(item.Label).SetMessage(item.Value).SetPositiveButton("OK",(d,a)=>{}).Show();
+                    card.Clickable=true;card.Focusable=true;
+                    var matches=result.CbsPositions.Where(x=>CbsCardLabel(x)==item.Label).ToArray();
+                    var position=matches.Length==1?matches[0]:null;
+                    card.Click+=(s,e)=>ShowCbsDetails(item.Label,item.Value,position);
                 }
                 card.AddView(reading);_maintenanceCards.AddView(card,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(4)});
             }
         }
-        private MaintenanceResult ReadMaintenance(UsbManager manager,string endpoint,string mode,bool write,string expected,CancellationToken token)
+        private MaintenanceResult ReadMaintenance(UsbManager manager,string endpoint,string mode,bool write,string expected,CancellationToken token,BavarianCbsReset.Position reset=null,string expectedDde=null)
         {
             if(!TransportLock.Wait(0))throw new InvalidOperationException("Transport busy");
             var result=new MaintenanceResult();var lines=new List<string>();
             try
             {
                 if(write&&mode!="battery")throw new InvalidOperationException("Write not allowed in read-only mode");
+                if(reset!=null&&(write||mode!="cbs"||string.IsNullOrWhiteSpace(expectedDde)||BavarianCbsReset.Argument(reset.Group,reset.Variant,reset.Id,reset.Name)==null))throw new InvalidOperationException("CBS reset not approved");
                 var targets=mode=="mileage"||mode=="cbs"?new[]{"d_motor.grp","d_kombi.grp"}:mode=="ecu_info"?new[]{"d_motor.grp","d_egs.grp","d_kombi.grp","d_cas.grp"}:new[]{"d_motor.grp"};
+                if(reset!=null)targets=reset.Group=="d_motor.grp"?new[]{"d_motor.grp"}:new[]{"d_motor.grp","d_kombi.grp"};
                 foreach(var group in targets)
                 {
                     token.ThrowIfCancellationRequested();
                     var current=GetDevice(manager);
-                    if(!Ready(manager,current)||current.DeviceName!=endpoint||(write&&current.Bluetooth))throw new IOException("Adapter changed");
+                    if(!Ready(manager,current)||current.DeviceName!=endpoint||((write||reset!=null)&&current.Bluetooth))throw new IOException("Adapter changed");
                     try
                     {
                         if(!Groups.TryGetValue(group,out var hash)&&!BavarianScanCatalog.TryGroupHash(group,out hash))throw new IOException("Group not approved");
@@ -222,15 +235,15 @@ namespace BmwDeepObd
                         if(!VariantMatches(group,variant))throw new IOException("Unapproved variant: "+variant);
                         VerifyFile(variant,BavarianScanCatalog.IsExtended(group)&&BavarianScanCatalog.TryVariantHash(group,variant,out var vh)?vh:Approved[variant]);
                         lines.Add(BavarianScanCatalog.Module(group)+" · "+variant);
-                        List<Dictionary<string,string>> Read(string job,bool requireStatus=true)
+                        List<Dictionary<string,string>> Read(string job,bool requireStatus=true,string argument="")
                         {
-                            token.ThrowIfCancellationRequested();ed.ArgString=string.Empty;ed.ArgBinaryStd=null;ed.ResultsRequests=string.Empty;
+                            token.ThrowIfCancellationRequested();ed.ArgString=argument;ed.ArgBinaryStd=null;ed.ResultsRequests=string.Empty;
                             ed.ExecuteJob(job);token.ThrowIfCancellationRequested();
                             var sets=ed.ResultSets;if(sets==null||sets.Count<2)throw new IOException("No ECU results: "+job);
                             var rows=sets.Skip(1).Select(r=>r.ToDictionary(k=>k.Key,k=>k.Value.OpData is byte[] bytes?Convert.ToHexString(bytes):Convert.ToString(k.Value.OpData,CultureInfo.InvariantCulture))).ToList();
                             var statuses=rows.Where(r=>r.ContainsKey("JOB_STATUS")).Select(r=>r["JOB_STATUS"]).ToArray();
-                            if((requireStatus&&statuses.Length==0)||statuses.Any(s=>!string.Equals(s,"OKAY",StringComparison.OrdinalIgnoreCase)))throw new IOException("Unsuccessful "+job);
                             Log("MAINTENANCE "+variant+" "+job+"\n"+string.Join("\n",rows.SelectMany(r=>r.Select(k=>k.Key+": "+k.Value))));
+                            if((requireStatus&&statuses.Length==0)||statuses.Any(s=>!string.Equals(s,"OKAY",StringComparison.OrdinalIgnoreCase)))throw new IOException("Unsuccessful "+job);
                             return rows;
                         }
                         var ident=Read("IDENT",false);
@@ -335,11 +348,43 @@ namespace BmwDeepObd
                         }
                         else if(mode=="cbs")
                         {
+                            if(group=="d_motor.grp")
+                            {
+                                if(variant=="d50m57e0.prg")result.CbsDdeIdentity=id;
+                                if(reset!=null)
+                                {
+                                    if(variant!="d50m57e0.prg"||id!=expectedDde)throw new IOException("DDE identity changed");
+                                    if(Number(Read("STATUS_MOTORDREHZAHL"),"STAT_MOTORDREHZAHL","rpm")!=0)throw new IOException("Engine must be stopped");
+                                    double volts=Number(Read("STATUS_UBATT"),"STAT_UBATT","V");
+                                    if(volts<12.0||volts>15.0)throw new IOException("Voltage outside conservative CBS gate");
+                                }
+                            }
                             var data=Read("CBS_DATEN_LESEN");
+                            if(reset!=null&&group==reset.Group)
+                            {
+                                var before=BavarianCbsReset.Find(group,variant,id,data,reset.Id);
+                                if(before!=reset)throw new IOException("CBS position or identity changed; read again");
+                                string args=BavarianCbsReset.Argument(group,variant,reset.Id,reset.Name);
+                                if(args==null)throw new IOException("CBS command blocked");
+                                string Raw(IEnumerable<Dictionary<string,string>> rows)=>string.Join("\n",rows.SelectMany(r=>r.Select(k=>k.Key+": "+k.Value)));
+                                if(!SaveHistory("CBS BEFORE "+reset.Name,group+" · "+variant+"\n"+Raw(data),false))throw new IOException("Pre-reset backup failed");
+                                token.ThrowIfCancellationRequested();var now=GetDevice(manager);
+                                if(!Ready(manager,now)||now.Bluetooth||now.DeviceName!=endpoint)throw new IOException("Adapter changed");
+                                Log("CBS RESET CONFIRMED "+group+" "+reset.Name);
+                                Read("CBS_RESET",true,args);
+                                data=Read("CBS_DATEN_LESEN");
+                                var after=BavarianCbsReset.Find(group,variant,id,data,reset.Id,true);
+                                bool verified=BavarianCbsReset.Verified(before,after);
+                                if(!SaveHistory("CBS AFTER "+reset.Name,group+" · "+variant+"\n"+Raw(data),!verified))throw new IOException("Post-reset report unavailable; do not repeat");
+                                if(!verified)throw new IOException("Reset result not independently confirmed; do not repeat");
+                                lines.Add("CBS reset verified: "+reset.Name+" · counter "+before.Counter+" → "+after.Counter+" · availability "+after.Availability+"%");
+                            }
                             foreach(var row in data)
                             {
                                 if(!row.TryGetValue("ID_FN_BOS_MESS_TEXT",out var label))continue;
                                 result.Cards.Add((BavarianCbsPresentation.Label(label,_ru)+" · "+BavarianScanCatalog.Module(group),BavarianCbsPresentation.Value(row,_ru)));
+                                var position=BavarianCbsReset.Parse(group,variant,id,row);
+                                if(position!=null&&BavarianCbsReset.Find(group,variant,id,data,position.Id)!=null)result.CbsPositions.Add(position);
                                 lines.Add(label+" · "+string.Join(" · ",row.Where(k=>k.Key=="RMMI_BOS_WERT"||k.Key=="RMMI_BOS_EINH"||k.Key=="ST_UN_BOS_TEXT"||k.Key=="COU_RSTG_BOS_MESS_WERT"||k.Key=="AVAI_BOS_WERT"||k.Key=="ZIEL_MM_WERT"||k.Key=="ZIEL_YY_WERT").Select(k=>k.Key+": "+k.Value)));
                             }
                             if(!data.Any(r=>r.ContainsKey("ID_FN_BOS_MESS_TEXT"))){result.Incomplete=true;lines.Add(T("No recognized service entries.","Нет распознанных записей CBS."));}
@@ -360,7 +405,7 @@ namespace BmwDeepObd
                             lines.Add(T("No matching records does not prove glow system health.","Отсутствие записей не доказывает исправность свечей."));
                         }
                     }
-                    catch(Exception ex){if(write||token.IsCancellationRequested)throw;result.Incomplete=true;lines.Add(T("Read incomplete: ","Чтение неполное: ")+Describe(ex));}
+                    catch(Exception ex){if(write||reset!=null||token.IsCancellationRequested)throw;result.Incomplete=true;lines.Add(T("Read incomplete: ","Чтение неполное: ")+Describe(ex));}
                     lines.Add("");
                 }
                 result.Text=string.Join("\n",lines);return result;

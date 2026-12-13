@@ -250,7 +250,7 @@ namespace BmwDeepObd
         protected override void OnResume(){base.OnResume();_visible=true;if(_state!=null)Refresh();if(_poll!=null){_handler.RemoveCallbacks(_poll);_handler.PostDelayed(_poll,1000);}
             if(_autoScanPending){_autoScanPending=false;Intent?.RemoveExtra("bavarian_autostart");_handler.Post(new Java.Lang.Runnable(async()=>{if(_visible&&!IsFinishing&&!IsDestroyed&&!_busy)await ScanFaultsAsync();}));}
         }
-        protected override void OnStop(){_maintenanceIdentity=null;_maintenanceReadAt=0;_visible=false;_scanIdentities.Clear();if(_poll!=null)_handler.RemoveCallbacks(_poll);_cancel?.Cancel();ResetIdentity();base.OnStop();}
+        protected override void OnStop(){InvalidateCbs();_maintenanceIdentity=null;_maintenanceReadAt=0;_visible=false;_scanIdentities.Clear();if(_poll!=null)_handler.RemoveCallbacks(_poll);_cancel?.Cancel();ResetIdentity();base.OnStop();}
         private void ResetIdentity(){bool had=_identified!=null;_identified=null;_deviceName=null;_fingerprint=null;_resolved=null;if(had&&_detected!=null)_detected.Text=T("ECU not currently verified.","Блок сейчас не подтверждён.");if(_confirm!=null&&_confirm.Checked)_confirm.Checked=false;}
         private static readonly object LogLock=new object();
         private void Log(string message)
