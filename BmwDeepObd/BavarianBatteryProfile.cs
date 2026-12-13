@@ -32,7 +32,7 @@ namespace BmwDeepObd
             switch(field)
             {
                 case Current:unit="A";min=-200;max=800.1;break;
-                case Temperature:unit="Grad C";min=-90.86;max=6931;break;
+                case Temperature:unit="Grad C";min=-50;max=100;break;
                 case Voltage:unit="V";min=6;max=22.384;break;
                 default:return null;
             }
@@ -41,8 +41,6 @@ namespace BmwDeepObd
             bool hasUnit=rows.Any(x=>x!=null&&x.Keys.Any(k=>string.Equals(k,unitField,StringComparison.OrdinalIgnoreCase)));
             if(hasUnit&&!string.Equals(Unique(rows,unitField),unit,StringComparison.Ordinal))return null;
             if(!double.TryParse(Unique(rows,field),NumberStyles.Float,CultureInfo.InvariantCulture,out double n)||!double.IsFinite(n)||n<min||n>max)return null;
-            // Do not display implausible temperatures from the broad raw conversion range.
-            if(field==Temperature&&(n< -50||n>100))return null;
             return (n,unit);
         }
         internal static string Display(string field,List<Dictionary<string,string>> rows)

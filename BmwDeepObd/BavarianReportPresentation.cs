@@ -88,7 +88,7 @@ namespace BmwDeepObd
                             measurements.Add(label+": "+BavarianCompactPresentation.Number(parts[0]+" "+unit));
                     }
                     ReadValue("SOC: ",T("State of charge","Уровень заряда"),"%",0,100);
-                    foreach(var prefix in new[]{"Capacity: ","Ёмкость: "})ReadValue(prefix,T("Nominal capacity","Номинальная ёмкость"),"Ah",1,300);
+                    foreach(var prefix in new[]{"Capacity: ","Ёмкость: "})ReadValue(prefix,T("Nominal capacity","Номинальная ёмкость"),"Ah",1,255);
                     foreach(var prefix in new[]{"DDE voltage: ","Напряжение DDE: "})ReadValue(prefix,T("Voltage · DDE","Напряжение · DDE"),"V",0.1,30);
                     ReadValue("IBS voltage: ",T("IBS voltage","Напряжение IBS"),"V",6,22.384);
                     ReadValue("IBS current: ",T("IBS current · signed","Ток IBS · знак ECU"),"A",-200,800.1);

@@ -192,7 +192,7 @@ var oldTail257=BavarianReportPresentation.Parse("2026-11-28T20:53:46+02:00\nFaul
 Check(oldTail257.Faults.Count==1&&oldTail257.Faults[0].State=="33"&&oldTail257.Notes.Any(n=>n.StartsWith("EGS")),"legacy field order and failed module retained");
 Check(BavarianReportPresentation.MissingGroups("17/24")=="7"&&BavarianReportPresentation.MissingGroups("25/24")=="—","unread coverage derived safely");
 var battery257=BavarianReportPresentation.Parse("2026-11-28T20:53:46+02:00\nMaintenance battery\nVehicle profile: BMW E60 (selected)\nSOC: 74 %\nCapacity: 90 Ah\nDDE voltage: 12.45 V\nSTAT_SOH (raw; interpretation unverified): -3.74 %",true);
-Check(battery257.Measurements.Count==3&&!battery257.IsScan&&battery257.Profile.Contains("BMW E60"),"battery report values without invented SOH");
+Check(battery257.Measurements.Count==4&&battery257.Measurements.Any(x=>x.Contains("не остаточный ресурс"))&&!battery257.IsScan&&battery257.Profile.Contains("BMW E60"),"battery report values without invented SOH");
 Check(!BavarianReportPresentation.Parse("2026-11-28T20:53:46+02:00\nMaintenance battery\nSOC: 105 %\nCapacity: 91\nDDE voltage: 0 V",true).Measurements.Any(),"invalid maintenance values withheld");
 Check(BavarianReportPresentation.Parse("2026-11-28T20:53:46+02:00\nMaintenance mileage\nDDE: 415000 km\nKOMBI CAS: 415100 km",true).Measurements.Count==2,"mileage readings preserve mirrored source");
 Check(!BavarianFaultRecords.Comparable(new List<Dictionary<string,string>>{new(){{"JOB_STATUS","ERROR"}}},new List<Dictionary<string,string>>{new(){{"F_VERSION","2"},{"F_HEX_CODE","450168"},{"F_VORHANDEN_NR","35"}}}),"failed ECU status never comparable");
@@ -229,4 +229,6 @@ var pm261=new List<Dictionary<string,string>>{new(){{"JOB_STATUS","OKAY"},{"STAT
 Check(BavarianBatteryProfile.RawSoh(pm261)=="-3.744 %","raw signed SOH never converted to remaining life");
 Check(!BavarianUnifiedCatalog.ReadField(BavarianUnifiedCatalog.All.Single(s=>s.Id=="BATTERY_SOC"),pm261).HasValue,"invalid SOC withheld");
 Check(BavarianBatteryProfile.HistoryChanged("1000","1500","km")&&!BavarianBatteryProfile.HistoryChanged("1500","1500","km")&&!BavarianBatteryProfile.HistoryChanged("1500","1000","km")&&!BavarianBatteryProfile.HistoryChanged("1000","1500","mi"),"replacement readback conservative");
+var ibsReport261=BavarianReportPresentation.Parse("2026-12-13T20:00:00+02:00\nMaintenance battery\nIBS current: -8.5 A\nIBS voltage: 12.50 V\nIBS temperature: 18.0 °C\nIBS power: -106.3 W\nSTAT_Q_SOC_AKTUELL: 42.5 Ah",true);
+Check(ibsReport261.Measurements.Count==5,"IBS report preserves signed values and charge");
 Console.WriteLine($"{count} checks passed.");

@@ -331,7 +331,7 @@ namespace BmwDeepObd
                             if(BavarianDiagnosticAccuracy.ValidNumeric(Field(pm2,"STAT_LADUNGSZUSTAND_AKTUELL_WERT"),Field(pm2,"STAT_LADUNGSZUSTAND_AKTUELL_EINH"),"%",0,100,out var soc))result.Soc=soc;
                             result.BatteryIbsPart=Field(ibs,"ID_BMW_NR");
                             result.Cards.Add((T("Voltage","Напряжение"),ValidatedValue(voltage,"STAT_UBATT","V",0.1,30)));
-                            result.Cards.Add((T("Capacity","Ёмкость"),ValidatedValue(pm2,"STAT_BATTERIE_KAPAZITAET","Ah",1,300)));
+                            result.Cards.Add((T("Capacity","Ёмкость"),ValidatedValue(pm2,"STAT_BATTERIE_KAPAZITAET","Ah",1,255)));
                             result.Cards.Add((T("SOH raw","SOH · значение ECU"),BavarianBatteryProfile.RawSoh(pm2)));
                             result.Cards.Add((T("Seasonal temperature","Сезонная температура"),Format(pm2,"STAT_TEMP_SAISON")));
                             result.Cards.Add((T("Charge balance","Баланс заряда"),Format(pm1,"STAT_BATTERIELADUNG_BILANZ")));
