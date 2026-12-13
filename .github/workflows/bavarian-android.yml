@@ -63,8 +63,22 @@ jobs:
           if ($missing.Count -gt 0) { throw 'Upstream embedded resources missing. Supply matching upstream build outputs; do not create dummy firmware.' }
 
       - uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/bavarian-dotnet
         with:
           dotnet-version: '11.0.100-rc.3.26522.148'
+
+      - name: Verify isolated file-based .NET SDK
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'bavarian-dotnet'
+          $exe = Join-Path $root 'dotnet.exe'
+          if (-not (Test-Path $exe)) { throw 'Isolated SDK was not installed' }
+          if ((Get-Command dotnet).Source -ne $exe) { throw 'PATH is not using isolated SDK' }
+          $marker = Join-Path $root 'metadata/workloads/11.0.100/installertype/msi'
+          if (Test-Path $marker) { throw 'Isolated SDK unexpectedly uses MSI workload installation' }
+          dotnet --info
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((dotnet --version) -ne '11.0.100-rc.3.26522.148') { throw 'Unexpected SDK version' }
 
       - name: Restore NuGet cache
         uses: actions/cache@v4
@@ -92,7 +106,7 @@ jobs:
           dotnet --info
           for ($attempt = 1; $attempt -le 3; $attempt++) {
             Write-Host "Android workload install attempt $attempt of 3"
-            dotnet workload install android --version 11.0.101.1
+            dotnet workload install android --version 11.0.101.1 --disable-parallel
             $installExit = $LASTEXITCODE
             if ($installExit -eq 0) { break }
             if ($attempt -eq 3) { exit $installExit }
