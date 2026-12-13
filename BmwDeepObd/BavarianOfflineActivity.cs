@@ -32,7 +32,7 @@ namespace BmwDeepObd
         protected override void OnCreate(Bundle saved)
         {
             BavarianUi.ApplyTheme(this);base.OnCreate(saved);SupportActionBar?.Hide();_ru=BavarianLanguage.IsRussian(this);_reports=Intent?.GetBooleanExtra("reports",false)??false;
-            BavarianUi.Shell(this,_reports?1:2,_ru,i=>BavarianUi.NavigateHome(this,i),out _body);
+            BavarianUi.Shell(this,_reports?1:2,_ru,i=>{if(i<0)OnBackPressed();else if(!_loading)BavarianUi.NavigateHome(this,i);},out _body);
             _body.AddView(BavarianUi.Text(this,_reports?T("Diagnostic history","История диагностики"):T("Recorded parameters","Записи параметров"),25,true));
             _body.AddView(BavarianUi.Text(this,_reports?T("Local reports · may contain VIN.","Локальные отчёты · могут содержать VIN."):T("ECU CSV only. Compare the same variant, parameter and unit over elapsed time; driving conditions may differ.","Только ECU CSV. Сравнение одного варианта, параметра и единицы по времени; условия поездок могут отличаться."),13));
             if(_reports)
@@ -50,6 +50,7 @@ namespace BmwDeepObd
             _content=new LinearLayout(this){Orientation=Orientation.Vertical};_body.AddView(_content);
             if(_reports){if(Intent?.GetBooleanExtra("latest_scan",false)==true)OpenLatestScan();else ChooseReport();}
         }
+        public override void OnBackPressed(){if(_loading)return;if(_reports&&_report!=null){ChooseReport();return;}base.OnBackPressed();}
         private void ChooseLog(bool second)
         {
             if(_loading)return;
@@ -165,13 +166,13 @@ namespace BmwDeepObd
         private void RenderReport()
         {
             _content.RemoveAllViews();
-            string friendly=_comparison?_report:BavarianReportPresentation.Friendly(_report,_ru);
+            string friendly=_comparison?BavarianPrivacy.Redact(_report):BavarianReportPresentation.Friendly(_report,_ru);
             var report=BavarianReportPresentation.Parse(_report,_ru);
             if(!_comparison)
             {
                 var summary=new LinearLayout(this){Orientation=Orientation.Vertical};summary.Background=BavarianUi.Shape(this,BavarianUi.Surface);summary.SetPadding(BavarianUi.Dp(this,14),BavarianUi.Dp(this,12),BavarianUi.Dp(this,14),BavarianUi.Dp(this,12));
-                summary.AddView(BavarianUi.Text(this,report.Title,21,true));summary.AddView(BavarianUi.Text(this,report.Date,13));
-                summary.AddView(BavarianUi.Text(this,T("Groups read: ","Групп прочитано: ")+report.Coverage+"   ·   "+T("Records: ","Записи: ")+report.Records,17,true));
+                summary.AddView(BavarianUi.Text(this,report.Title,21,true));summary.AddView(BavarianUi.Text(this,report.Date,13));if(report.Profile!="—")summary.AddView(BavarianUi.Text(this,report.Profile,13));if(report.Vin!="—")summary.AddView(BavarianUi.Text(this,"VIN: "+report.Vin,12));
+                if(report.IsScan)summary.AddView(BavarianUi.Text(this,T("Groups read: ","Групп прочитано: ")+report.Coverage+"   ·   "+T("Records: ","Записи: ")+report.Records,17,true));
                 if(report.Partial){var warning=BavarianUi.Text(this,T("Partial check","Частичная проверка"),14,true);warning.SetTextColor(BavarianUi.Warning);summary.AddView(warning);}
                 _content.AddView(summary);
                 foreach(var fault in report.Faults)
@@ -180,7 +181,8 @@ namespace BmwDeepObd
                     var title=BavarianUi.Text(this,fault.Module+" · "+fault.Code+" · "+BavarianReportPresentation.Status(fault.State,_ru),15,true);title.SetTextColor(fault.State=="35"?BavarianUi.Danger:fault.State=="33"?BavarianUi.Warning:BavarianUi.Muted);card.AddView(title);card.AddView(BavarianUi.Text(this,fault.Description,14,true));
                     _content.AddView(card,new LinearLayout.LayoutParams(-1,-2){TopMargin=BavarianUi.Dp(this,6)});
                 }
-                if(report.Faults.Count==0)_content.AddView(BavarianUi.Text(this,T("No structured fault records available. See technical details.","Нет структурированных записей. См. технические подробности."),14));
+                foreach(var reading in report.Measurements)_content.AddView(BavarianUi.Text(this,reading,16,true),new LinearLayout.LayoutParams(-1,-2){TopMargin=BavarianUi.Dp(this,8)});
+                if(report.Faults.Count==0&&report.Measurements.Count==0)_content.AddView(BavarianUi.Text(this,T("No structured readings available. See technical details.","Нет структурированных показаний. См. технические подробности."),14));
                 foreach(var note in report.Notes)_content.AddView(BavarianUi.Text(this,note,13));
             }
             else _content.AddView(BavarianUi.Text(this,friendly,14));
@@ -195,7 +197,9 @@ namespace BmwDeepObd
         }
         private void ExportReport(int request)
         {
-            if(_loading||_report==null)return;var intent=new Intent(Intent.ActionCreateDocument);intent.AddCategory(Intent.CategoryOpenable);intent.SetType(request==725?"application/pdf":"text/plain");intent.PutExtra(Intent.ExtraTitle,request==725?"Bavarian-report.pdf":"Bavarian-technical.txt");StartActivityForResult(intent,request);
+            if(_loading||_report==null)return;
+            void OpenDestination(){var intent=new Intent(Intent.ActionCreateDocument);intent.AddCategory(Intent.CategoryOpenable);intent.SetType(request==725?"application/pdf":"text/plain");intent.PutExtra(Intent.ExtraTitle,request==725?"Bavarian-report.pdf":"Bavarian-technical.txt");StartActivityForResult(intent,request);}
+            if(request==726)new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Export original data","Экспорт исходных данных")).SetMessage(T("The original report may contain VIN and raw ECU data. Use a trusted destination.","Исходный отчёт может содержать VIN и технические данные ECU. Сохраняйте в доверенное место.")).SetPositiveButton(T("Export","Экспорт"),(d,a)=>OpenDestination()).SetNegativeButton(T("Cancel","Отмена"),(d,a)=>{}).Show();else OpenDestination();
         }
         private async void OpenLatestScan()
         {
@@ -229,7 +233,7 @@ namespace BmwDeepObd
         {
             base.OnActivityResult(requestCode,resultCode,data);
             if((requestCode!=725&&requestCode!=726)||resultCode!=Result.Ok||data?.Data==null||_report==null||_loading)return;
-            string report=requestCode==725&&!_comparison?BavarianReportPresentation.Friendly(_report,_ru):_report;var uri=data.Data;bool ru=_ru;_loading=true;_state.Text=T("Exporting PDF…","Экспорт PDF…");
+            bool comparison=_comparison;var parsed=BavarianReportPresentation.Parse(_report,_ru);string report=requestCode==726?_report:comparison?BavarianPrivacy.Redact(_report):string.Join("\n",BavarianReportPresentation.Body(parsed,_ru));var uri=data.Data;bool ru=_ru;_loading=true;_state.Text=T("Exporting PDF…","Экспорт PDF…");
             try
             {
                 await Task.Run(()=>{
@@ -280,6 +284,22 @@ namespace BmwDeepObd
                     Fill(c,left,76,right,79,amber);
                     Font(9,muted);c.DrawText(Local("Saved readings · not a repair certificate","Сохранённые данные · не заключение о ремонте"),left,99,paint);
                     y=118;
+                    if(pageNumber==1&&!comparison)
+                    {
+                        Font(19,ink,true);string title=parsed.Title;while(title.Length>1&&paint.MeasureText(title)>right-left)title=title.Substring(0,title.Length-1);c.DrawText(title,left,y+14,paint);y+=25;
+                        Font(10,muted);c.DrawText(parsed.Date+"   ·   VIN: "+parsed.Vin,left,y+10,paint);y+=19;
+                        if(parsed.Profile!="—"){c.DrawText(parsed.Profile,left,y+10,paint);y+=19;}
+                        if(parsed.IsScan)
+                        {
+                            string[] names={Local("Fault records","Записи ошибок"),Local("Groups read","Групп прочитано"),Local("Not read","Не прочитано")};
+                            string[] values={parsed.Records,parsed.Coverage,BavarianReportPresentation.MissingGroups(parsed.Coverage)};
+                            float width=(right-left-16)/3;
+                            for(int i=0;i<3;i++){float x=left+i*(width+8);Fill(c,x,y,x+width,y+53,Color.ParseColor("#F2F3F5"));Font(9,muted);c.DrawText(names[i],x+9,y+15,paint);Font(20,ink,true);c.DrawText(values[i],x+9,y+40,paint);}
+                            y+=62;
+                        }
+                        if(parsed.Partial){Fill(c,left,y,right,y+24,pale);Font(11,Color.ParseColor("#875817"),true);c.DrawText(Local("Partial check","Частичная проверка"),left+8,y+16,paint);y+=32;}
+                        y+=8;
+                    }
                 }
                 var modules=BavarianScanCatalog.DiscoveryGroups.Select(BavarianScanCatalog.Module).ToHashSet(StringComparer.Ordinal);
                 bool IsModule(string line)
@@ -294,7 +314,7 @@ namespace BmwDeepObd
                 foreach(string source in report.Replace("\r","").Split('\n'))
                 {
                     if(source.Length==0){if(y+7<=bottom)y+=7;continue;}
-                    bool heading=IsModule(source)||source==Local("Fault records","Обнаруженные записи")||source==Local("Next steps","Дальнейшие действия");
+                    bool heading=IsModule(source)||new[]{Local("Fault records","Обнаруженные записи"),Local("Next steps","Дальнейшие действия"),Local("Reported readings","Сохранённые показания"),Local("Reading coverage","Охват проверки")}.Contains(source);
                     bool field=IsField(source);
                     float size=heading?11.5f:10f;
                     var color=source.EndsWith(" · "+Local("Active","Активная"),StringComparison.Ordinal)?Color.ParseColor("#B3262D"):source.EndsWith(" · "+Local("Stored","Сохранённая"),StringComparison.Ordinal)?Color.ParseColor("#875817"):heading?ink:field?dark:ink;

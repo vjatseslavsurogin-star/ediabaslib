@@ -188,4 +188,12 @@ Check(parsed257.Partial&&parsed257.Coverage=="1/2"&&parsed257.Records=="1"&&pars
 Check(parsed257.Faults[0].Code=="E519"&&parsed257.Faults[0].State=="35"&&parsed257.Faults[0].Description.Contains("ALC"),"report fault status and description");
 Check(!BavarianReportPresentation.Friendly(example257,true).Contains("F_HEX_CODE")&&!BavarianReportPresentation.Friendly(example257,true).Contains("WBAAA12345BC67890"),"friendly report excludes raw fields and full VIN");
 Check(BavarianReportPresentation.Parse("2026-11-28T20:53:46+02:00\nFault scan\n\nCAS · cas.prg\nUnverified fault-memory layout; no absence conclusion.\nNo recognized records\nRAW RESPONSE\nJOB_STATUS: OKAY",true).Notes.Count==1,"status-only response remains unverified");
+var oldTail257=BavarianReportPresentation.Parse("2026-11-28T20:53:46+02:00\nFault scan\n\nDDE · d50m57e0.prg\n4501\nF_HEX_CODE: 450168\nF_ORT_NR: 17665\nF_VORHANDEN_NR: 33\nF_VERSION: 2\n\nEGS · \nRead failed: timeout",true);
+Check(oldTail257.Faults.Count==1&&oldTail257.Faults[0].State=="33"&&oldTail257.Notes.Any(n=>n.StartsWith("EGS")),"legacy field order and failed module retained");
+Check(BavarianReportPresentation.MissingGroups("17/24")=="7"&&BavarianReportPresentation.MissingGroups("25/24")=="—","unread coverage derived safely");
+var battery257=BavarianReportPresentation.Parse("2026-11-28T20:53:46+02:00\nMaintenance battery\nVehicle profile: BMW E60 (selected)\nSOC: 74 %\nCapacity: 90 Ah\nDDE voltage: 12.45 V\nSTAT_SOH (raw; interpretation unverified): -3.74 %",true);
+Check(battery257.Measurements.Count==3&&!battery257.IsScan&&battery257.Profile.Contains("BMW E60"),"battery report values without invented SOH");
+Check(!BavarianReportPresentation.Parse("2026-11-28T20:53:46+02:00\nMaintenance battery\nSOC: 105 %\nCapacity: 91\nDDE voltage: 0 V",true).Measurements.Any(),"invalid maintenance values withheld");
+Check(BavarianReportPresentation.Parse("2026-11-28T20:53:46+02:00\nMaintenance mileage\nDDE: 415000 km\nKOMBI CAS: 415100 km",true).Measurements.Count==2,"mileage readings preserve mirrored source");
+Check(!BavarianFaultRecords.Comparable(new List<Dictionary<string,string>>{new(){{"JOB_STATUS","ERROR"}}},new List<Dictionary<string,string>>{new(){{"F_VERSION","2"},{"F_HEX_CODE","450168"},{"F_VORHANDEN_NR","35"}}}),"failed ECU status never comparable");
 Console.WriteLine($"{count} checks passed.");

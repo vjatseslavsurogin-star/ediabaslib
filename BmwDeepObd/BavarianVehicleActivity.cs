@@ -353,8 +353,9 @@ namespace BmwDeepObd
             var labels=new List<string>();var actions=new List<Action>();
             if(LatestCsv()!=null){labels.Add(T("Export this session CSV","Экспорт CSV этой сессии"));actions.Add(ExportCsv);}
             AddTestExport(labels,actions);
+            labels.Add(T("ECU details","Информация о блоке"));actions.Add(()=>new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("ECU details","Информация о блоке")).SetMessage(_detected?.Text??"—").SetPositiveButton("OK",(d,a)=>{}).Show());
             labels.Add(T("Developer report","Инженерный отчёт"));actions.Add(ShareReport);
-            BavarianUi.Sheet(this,T("Export","Экспорт"),labels.ToArray(),i=>actions[i](),_ru);
+            BavarianUi.Sheet(this,T("Actions","Действия"),labels.ToArray(),i=>actions[i](),_ru);
         }
         private void UpdateSelectionLabel()
         {
@@ -410,11 +411,16 @@ namespace BmwDeepObd
         private void RequestUsb()
         {
             if(_busy)return;
+            BavarianUi.Sheet(this,T("Connection","Подключение"),new[]{T("Connect / grant permission","Подключить / разрешить"),T("Adapter type","Тип адаптера"),T("Connection log","Журнал соединения")},i=>{if(_busy)return;if(i==0)GrantCurrentAdapter();else if(i==1)ChooseAdapterHere();else new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetMessage(BavarianConnection.History(this)).SetPositiveButton("OK",(d,a)=>{}).Show();},_ru);
+        }
+        private void GrantCurrentAdapter()
+        {
+            if(_busy)return;
             try
             {
                 if(BavarianConnection.IsBluetooth(this)&&!BavarianConnection.BtPermission(this)){RequestPermissions(new[]{"android.permission.BLUETOOTH_CONNECT","android.permission.BLUETOOTH_SCAN"},721);return;}
                 var manager=Manager;var endpoint=GetDevice(manager);
-                if(endpoint==null){new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetMessage(BavarianConnection.IsBluetooth(this)?T("Pair and select the Bluetooth adapter in Settings.","Выполните сопряжение и выберите Bluetooth-адаптер в настройках."):T("Connect exactly one K+DCAN adapter.","Подключите один K+DCAN адаптер.")).SetPositiveButton("OK",(x,y)=>{}).Show();return;}
+                if(endpoint==null){if(BavarianConnection.IsBluetooth(this)){ChooseBluetoothHere();return;}new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetMessage(T("Connect exactly one K+DCAN adapter.","Подключите один K+DCAN адаптер.")).SetPositiveButton("OK",(x,y)=>{}).Show();return;}
                 if(!endpoint.Bluetooth&&!manager.HasPermission(endpoint.Usb))
                 {
                     var intent=new Intent(this,typeof(BavarianUsbPermissionReceiver));intent.SetAction(ActivityCommon.AppNameSpace+".BAVARIAN_USB");
@@ -422,6 +428,35 @@ namespace BmwDeepObd
                 }
                 Refresh();
             }catch(Exception ex){BavarianConnection.Log(this,"Permission request failed: "+ex.GetType().Name);}
+        }
+        private void ChooseAdapterHere()
+        {
+            if(_busy)return;
+            BavarianUi.Sheet(this,T("Adapter type","Тип адаптера"),new[]{"K+DCAN",T("Bluetooth · experimental","Bluetooth · тест")},i=>{if(_busy)return;if(i==0){BavarianConnection.SelectUsb(this);GrantCurrentAdapter();}else ChooseBluetoothHere();},_ru);
+        }
+        private void ChooseBluetoothHere()
+        {
+            if(_busy)return;
+            if(!BavarianConnection.BtPermission(this)){RequestPermissions(new[]{"android.permission.BLUETOOTH_CONNECT","android.permission.BLUETOOTH_SCAN"},721);return;}
+            try
+            {
+                var paired=BavarianConnection.Paired(this);
+                if(paired.Length==0){new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetMessage(T("Pair a Classic/SPP adapter in Android settings first.","Сначала выполните сопряжение Classic/SPP адаптера в настройках Android.")).SetPositiveButton("OK",(d,a)=>{}).Show();return;}
+                BavarianUi.Sheet(this,T("Paired adapters","Сопряжённые адаптеры"),paired.Select(x=>x.Name??"Bluetooth").ToArray(),i=>{
+                    var selected=paired[i];
+                    new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetMessage(T("Experimental ELM-compatible Classic Bluetooth, read-only. BMW K-Line compatibility is not verified. Pairing is not an ECU connection.","Экспериментальный ELM-совместимый Classic Bluetooth, только чтение. Совместимость с K-Line BMW не проверена. Сопряжение не означает связь с ECU."))
+                        .SetPositiveButton(T("Select","Выбрать"),(d,a)=>{if(_busy)return;BavarianConnection.SelectBluetooth(this,selected.Address);Refresh();}).SetNegativeButton(T("Cancel","Отмена"),(d,a)=>{}).Show();
+                },_ru);
+            }catch(Exception ex){BavarianConnection.Log(this,"Bluetooth selection failed: "+ex.GetType().Name);}
+        }
+        public override void OnRequestPermissionsResult(int requestCode,string[] permissions,Android.Content.PM.Permission[] grantResults)
+        {
+            base.OnRequestPermissionsResult(requestCode,permissions,grantResults);
+            if(requestCode==721&&!IsFinishing&&!IsDestroyed&&BavarianConnection.BtPermission(this))ChooseBluetoothHere();
+        }
+        public override void OnBackPressed()
+        {
+            if(_busy){if(_output!=null)_output.Text=T("Stop the current request before navigating.","Сначала остановите текущий запрос.");return;}base.OnBackPressed();
         }
         private async Task RunAsync(string operation)
         {

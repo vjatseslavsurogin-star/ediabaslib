@@ -54,7 +54,7 @@ namespace BmwDeepObd
         internal static bool Comparable(List<Dictionary<string,string>> rows,List<Dictionary<string,string>> records)
         {
             if(rows==null||records==null)return false;
-            if(rows.Any(r=>r==null))return false;
+            if(rows.Any(r=>r==null||r.TryGetValue("JOB_STATUS",out var status)&&!string.Equals(status,"OKAY",StringComparison.OrdinalIgnoreCase)))return false;
             if(records.Count>0)return records.All(r=>Code(r)!=""&&State(r)!="")&&records.GroupBy(Code,StringComparer.Ordinal).All(g=>g.Select(State).Distinct().Count()==1);
             // Do not assume a status-only response is an explicit empty fault memory.
             return false;

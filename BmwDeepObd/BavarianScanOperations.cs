@@ -131,6 +131,7 @@ namespace BmwDeepObd
                     _lastScanVin=vinConflict?null:scanVin;
                     var snapshot=_faultPanel.Capture(_lastScanVin,partial);
                     if(_smartScan&&retryTargets==null&&BavarianScanSnapshot.ValidVin(_lastScanVin)&&!vinConflict)
+                    try
                     {
                         var profile=DiscoveryProfile(_lastScanVin);var edit=profile.Edit().PutBoolean("saved",true).PutBoolean("complete",!partial).PutString("time",DateTime.Now.ToString("dd.MM.yyyy HH:mm",CultureInfo.InvariantCulture));
                         foreach(var group in targets)
@@ -143,6 +144,7 @@ namespace BmwDeepObd
                         if(scanFa!=null){edit.PutString("raw_fa",scanFa).PutString("fa_time",snapshot.Time);if(scanDecoded!=null)edit.PutString("decoded_fa",System.Text.Json.JsonSerializer.Serialize(scanDecoded));else if(profile.GetString("raw_fa","")!=scanFa)edit.Remove("decoded_fa");}
                         edit.Apply();
                     }
+                    catch(Exception ex){Log("PROFILE SAVE FAIL "+ex.GetType().Name);}
                     reportText="VIN: "+(snapshot.Vin??T("Not verified in this scan","Не подтверждён в этой сессии"))+"\n"+T("Groups read: ","Групп прочитано: ")+_faultPanel.ReadGroupCount+"/"+_faultPanel.PlannedGroupCount+"\n"+T("Recognized fault records: ","Распознанные записи: ")+_faultPanel.RelevantRecordCount+"\n\n"+reportText;
                     bool saved=SaveHistory(retryTargets!=null?T("Retry fault scan","Повторное чтение ошибок"):_health?T("Vehicle health check","Комплексная проверка"):T("Fault scan","Чтение ошибок"),reportText,partial,snapshot);
                     if(IsFinishing||IsDestroyed||!_visible)return;

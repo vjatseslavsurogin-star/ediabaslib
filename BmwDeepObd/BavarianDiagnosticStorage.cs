@@ -119,7 +119,7 @@ namespace BmwDeepObd
                 }
                 CaptureTestReport(title,report,incomplete);
                 // Report is written before the optional comparison snapshot.
-                AtomicWrite(Path.Combine(HistoryDir,name),DateTimeOffset.Now.ToString("o",CultureInfo.InvariantCulture)+"\n"+title+(incomplete?" · INCOMPLETE":"")+"\n\n"+report);
+                AtomicWrite(Path.Combine(HistoryDir,name),DateTimeOffset.Now.ToString("o",CultureInfo.InvariantCulture)+"\n"+title+(incomplete?" · INCOMPLETE":"")+"\n\nVehicle profile: BMW E60 (selected)\n"+report);
                 if(snapshot!=null)AtomicWrite(Path.Combine(HistoryDir,Path.ChangeExtension(name,".scan.json")),System.Text.Json.JsonSerializer.Serialize(snapshot));
                 foreach(var old in Directory.GetFiles(HistoryDir,"*.txt").OrderByDescending(x=>x,StringComparer.Ordinal).Skip(50))
                 {File.Delete(old);var companion=Path.ChangeExtension(old,".scan.json");if(File.Exists(companion))File.Delete(companion);}
