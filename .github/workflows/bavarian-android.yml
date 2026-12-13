@@ -27,7 +27,7 @@ jobs:
       BAVARIAN_VARIANT: ${{ inputs.universal && 'universal' || 'arm64' }}
       DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 'true'
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         shell: pwsh
@@ -90,8 +90,14 @@ jobs:
         if: ${{ !inputs.tests_only }}
         run: |
           dotnet --info
-          dotnet workload install android --version 11.0.101.1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            Write-Host "Android workload install attempt $attempt of 3"
+            dotnet workload install android --version 11.0.101.1 --skip-manifest-update
+            $installExit = $LASTEXITCODE
+            if ($installExit -eq 0) { break }
+            if ($attempt -eq 3) { exit $installExit }
+            Start-Sleep -Seconds (30 * $attempt)
+          }
 
       - name: Resolve Android SDK dependencies
         if: ${{ !inputs.tests_only }}
