@@ -1,0 +1,5 @@
+# Bavarian Diagnostics 2.5.7
+
+Base a7380f61702f993bc19ad95749151f003cebe9d6 (successful 2.5.6). Navigation ownership, in-place adapter permission, back controls, simplified home/diagnostic/service routes, advanced ECU selection, switches, masked VIN, same-height cards, pre-read SOC and cylinder states, mileage presentation, VIN-confirmed profile prioritization with all groups retained, FA read in CAS scan, human-readable saved scan view and PDF, separate original TXT, localized date and operation labels. Legacy files, preferences, hashes, write commands and readback gates retained.
+
+Limits: report parser handles existing structured scan text conservatively; non-scan historical maintenance and unknown translations remain available in original TXT rather than invented conclusions. CAS mileage shown as KOMBI-reported CAS, not an independent CAS read. Empty fault memory is not inferred from JOB_STATUS alone. No full vehicle or visual integration test is implied by regression checks. Some Android confirmations and advanced selectors remain native dialogs; firmware/transport and ECU approval unchanged. Existing engineering functions retained.

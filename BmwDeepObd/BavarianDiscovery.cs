@@ -26,10 +26,10 @@ namespace BmwDeepObd
         private void CreateDiscovery()
         {
             _discovery=true;SupportActionBar?.Hide();
-            BavarianUi.Shell(this,1,_ru,i=>{if(_busy){_output.Text=T("Stop discovery first.","Сначала остановите поиск.");return;}BavarianUi.NavigateHome(this,i);},out _body);
-            AddText(T("Vehicle Discovery","Поиск оборудования"),26);
-            AddText(T("Candidate groups · no reply does not prove absence.","Группы-кандидаты · нет ответа ≠ нет блока."),14);
-            _state=AddText("",14);
+            BavarianUi.Shell(this,Intent?.GetIntExtra("bavarian_owner",0)??0,_ru,i=>{if(_busy){_output.Text=T("Stop discovery first.","Сначала остановите поиск.");return;}BavarianUi.NavigateHome(this,i);},out _body);
+            AddText(T("Vehicle information","Информация об автомобиле"),26);
+            AddText(T("Equipment profile · unconfirmed groups stay available.","Комплектация · блоки без ответа остаются в проверке."),12);
+            _state=AddText("",14);_state.Clickable=true;_state.Click+=(s,e)=>RequestUsb();
             _discoveryStart=AddButton(T("Start discovery","Начать поиск"),async(s,e)=>await DiscoverAsync());BavarianUi.Style(_discoveryStart,true);
             _discoveryStop=AddButton(T("Stop discovery","Остановить поиск"),(s,e)=>_cancel?.Cancel());
             _output=AddText(T("No current vehicle identified.","Текущий автомобиль ещё не определён."),14);

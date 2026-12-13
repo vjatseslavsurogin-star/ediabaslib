@@ -150,7 +150,7 @@ namespace BmwDeepObd
                 if(_injectors)_selectedSignals=new[]{"STATUS_MOTORDREHZAHL","STATUS_KUEHLMITTELTEMPERATUR",BavarianLiveFrame.InjectorJob};
             }
             SupportActionBar?.Hide();
-            BavarianUi.Shell(this,_faultScreen?1:_dashboard?2:4,_ru,i=>{
+            BavarianUi.Shell(this,Intent?.GetIntExtra("bavarian_owner",BavarianUsability.OwnerTab(requested))??BavarianUsability.OwnerTab(requested),_ru,i=>{
                 if(_busy){_output.Text=T("Stop the current request before navigating.","Сначала остановите текущий запрос.");return;}
                 BavarianUi.NavigateHome(this,i);
             },out _body);
@@ -160,7 +160,7 @@ namespace BmwDeepObd
             {
                 AddText(_health?T("Vehicle health check","Комплексная проверка"):_scopedGroups!=null?string.Join(" / ",_scopedGroups.Select(BavarianScanCatalog.Module)):_serviceScreen?T("Fault memory actions","Действия с ошибками"):_fullScan?T("Vehicle scan","Диагностика автомобиля"):T("Quick diagnostics","Быстрая диагностика"),26);
                 _state=AddText("",15);
-                _permission=AddButton(T("Check USB / grant permission","Проверить USB / разрешение"),(s,e)=>RequestUsb());
+                _permission=AddButton(T("Connect adapter","Подключить адаптер"),(s,e)=>RequestUsb());
                 _readDetails=new CheckBox(this){Text=T("Detailed DDE / EGS","Подробно DDE / EGS")};
                 BavarianUi.Checkbox(_readDetails);_body.AddView(_readDetails);_readDetails.Visibility=ViewStates.Gone;
                 _scanAll=AddButton(_health?T("Start check","Начать проверку"):_scopedGroups!=null?T("Read faults","Прочитать ошибки"):_fullScan?T("Start diagnostics","Начать диагностику"):T("Read DDE + EGS","Прочитать DDE + EGS"),async(s,e)=>await ScanFaultsAsync());
@@ -188,18 +188,18 @@ namespace BmwDeepObd
                 if(requested=="history")_handler.Post(new Java.Lang.Runnable(ShowHistory));
                 return;
             }
-            AddText(_injectors?T("Cylinder smooth running","Коррекции цилиндров"):_dashboard?(_group=="d_motor.grp"?"Live Data · DDE":"Live Data · EGS"):AutoMode ? (_group=="d_motor.grp"?T("Engine · DDE","Двигатель · DDE"):T("Transmission · EGS","АКПП · EGS")) : T("Developer mode · USB","Инженерный режим · USB"),24);
+            AddText(_injectors?T("Cylinder smooth running","Коррекции цилиндров"):_dashboard?(_group=="d_motor.grp"?T("Engine parameters","Параметры двигателя"):T("Transmission parameters","Параметры АКПП")):AutoMode ? (_group=="d_motor.grp"?T("Engine · DDE","Двигатель · DDE"):T("Transmission · EGS","АКПП · EGS")) : T("Developer mode · USB","Инженерный режим · USB"),24);
             if(!_dashboard)AddText(T("READ ONLY / EXPERIMENTAL","ТОЛЬКО ЧТЕНИЕ / ТЕСТОВЫЙ РЕЖИМ"),14);
             if(!_dashboard)AddText(AutoMode?T("Park safely, ignition on. Connect one K+DCAN cable. The ECU variant is detected automatically.","Автомобиль должен стоять, зажигание включено. Подключите один K+DCAN. Вариант ECU определяется автоматически."):T("Park safely, ignition on. Select a known ECU variant. Connect only one K+DCAN cable.","Автомобиль должен стоять, зажигание включено. Выберите известный вариант ECU. Подключите один K+DCAN."),15);
             _state=AddText("",15);
-            _permission=AddButton(T("Check USB / grant permission","Проверить USB / разрешение"),(s,e)=>RequestUsb());
+            _permission=AddButton(T("Connect adapter","Подключить адаптер"),(s,e)=>RequestUsb());
             _variant=new Spinner(this);
             var variants=Approved.Keys.Where(n=>File.Exists(Path.Combine(Root,n))).ToArray();
             var adapter=new ArrayAdapter<string>(this,Android.Resource.Layout.SimpleSpinnerItem,variants);
             adapter.SetDropDownViewResource(Android.Resource.Layout.SimpleSpinnerDropDownItem);
             _variant.Adapter=adapter;
             if(!AutoMode)_body.AddView(_variant);
-            _detected=AddText("",14);
+            _detected=AddText("",14);if(_dashboard)_detected.Visibility=ViewStates.Gone;
             if(AutoMode)
             {
                 string last=GetSharedPreferences("bavarian_ident",FileCreationMode.Private)?.GetString(_group,null);
@@ -216,7 +216,7 @@ namespace BmwDeepObd
             {
                 if(!_injectors)_chooseSignals=AddButton(T("Edit sensor selection","Выбрать параметры"),(s,e)=>ChooseSignals());
                 if(_injectors)AddText(T("Parked · warm idle · experimental","Стоянка · прогретый ХХ · тест"),12);
-                _selectedSummary=AddText("",14);UpdateSelectionLabel();
+                _selectedSummary=AddText("",12);UpdateSelectionLabel();if(_injectors)_selectedSummary.Visibility=ViewStates.Gone;
             }
             _live=AddButton(T("Start monitoring","Начать мониторинг"),async(s,e)=>{if(_dashboard&&_identified==null)await RunAsync("IDENT");if(_identified!=null&&_visible&&!IsFinishing)await RunAsync("LIVE");});
             BavarianUi.Style(_live,true);
@@ -255,7 +255,7 @@ namespace BmwDeepObd
         private TextView _clearHint;
         private TextView AddText(string text,int size)
         {
-            int fontSize=size>=24?32:size;
+            int fontSize=size>=24?(text.Length>23?25:29):size;
             var v=BavarianUi.Text(this,text,fontSize,size>=24);
             v.SetTextIsSelectable(true);
             var lp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent,ViewGroup.LayoutParams.WrapContent){TopMargin=Dp(12)};
@@ -366,7 +366,7 @@ namespace BmwDeepObd
             var options=new LinearLayout(this){Orientation=Orientation.Vertical};
             options.SetPadding(Dp(16),Dp(8),Dp(16),Dp(8));
             var checks=AvailableSignals.Select(j=>new CheckBox(this){Text=BavarianLiveFrame.Label(j,_ru)+(BaseSignals.Contains(j)?"":T(" · experimental"," · тест")),Checked=_selectedSignals.Contains(j)}).ToArray();
-            foreach(var check in checks)options.AddView(check);
+            foreach(var check in checks){BavarianUi.Checkbox(check);options.AddView(check);}
             var scroll=new ScrollView(this);scroll.AddView(options);
             new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Select sensors","Выбор параметров")).SetView(scroll)
                 .SetPositiveButton(T("Save","Сохранить"),(d,a)=>{
@@ -407,7 +407,22 @@ namespace BmwDeepObd
             }
             catch(Exception ex){_output.Text=Describe(ex);}
         }
-        private void RequestUsb(){BavarianUi.NavigateHome(this,0);}
+        private void RequestUsb()
+        {
+            if(_busy)return;
+            try
+            {
+                if(BavarianConnection.IsBluetooth(this)&&!BavarianConnection.BtPermission(this)){RequestPermissions(new[]{"android.permission.BLUETOOTH_CONNECT","android.permission.BLUETOOTH_SCAN"},721);return;}
+                var manager=Manager;var endpoint=GetDevice(manager);
+                if(endpoint==null){new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetMessage(BavarianConnection.IsBluetooth(this)?T("Pair and select the Bluetooth adapter in Settings.","Выполните сопряжение и выберите Bluetooth-адаптер в настройках."):T("Connect exactly one K+DCAN adapter.","Подключите один K+DCAN адаптер.")).SetPositiveButton("OK",(x,y)=>{}).Show();return;}
+                if(!endpoint.Bluetooth&&!manager.HasPermission(endpoint.Usb))
+                {
+                    var intent=new Intent(this,typeof(BavarianUsbPermissionReceiver));intent.SetAction(ActivityCommon.AppNameSpace+".BAVARIAN_USB");
+                    manager.RequestPermission(endpoint.Usb,PendingIntent.GetBroadcast(this,511,intent,OperatingSystem.IsAndroidVersionAtLeast(31)?PendingIntentFlags.Mutable:0));
+                }
+                Refresh();
+            }catch(Exception ex){BavarianConnection.Log(this,"Permission request failed: "+ex.GetType().Name);}
+        }
         private async Task RunAsync(string operation)
         {
             if(_busy)return;

@@ -174,4 +174,18 @@ Check(BavarianPrivacy.Redact("adapter AA:BB:CC:DD:EE:FF").Contains("[MAC redacte
 Check(BavarianPrivacy.Redact("password: sample-test-value")=="password: [redacted]","password redacted");
 Check(BavarianPrivacy.Redact("DDE 4501 12.48 V")=="DDE 4501 12.48 V","diagnostic readings preserved");
 Check(BavarianPrivacy.Redact(null)=="","null log handled");
+Check(BavarianUsability.OwnerTab("mileage")==3&&BavarianUsability.OwnerTab("glow")==3&&BavarianUsability.OwnerTab("adaptations")==3,"service navigation ownership");
+Check(BavarianUsability.OwnerTab("live_egs")==2&&BavarianUsability.OwnerTab("logs")==2&&BavarianUsability.OwnerTab("smart_scan")==1,"data and scan ownership");
+Check(BavarianUsability.OwnerTab("discovery")==0&&BavarianUsability.OwnerTab("developer")==4,"vehicle and engineering ownership");
+Check(BavarianUsability.MaskVin("WBAAA12345BC67890").EndsWith("BC67890")&&!BavarianUsability.MaskVin("WBAAA12345BC67890").Contains("WBA"),"VIN masked");
+Check(BavarianUsability.MileageKm("123456 km")==123456&&!BavarianUsability.MileageKm("123456").HasValue&&!BavarianUsability.MileageKm("-1 km").HasValue,"mileage only valid units");
+Check(BavarianUsability.PrioritizeGroups(new[]{"d_cas.grp","d_motor.grp","d_egs.grp"},g=>g=="d_egs.grp").SequenceEqual(new[]{"d_cas.grp","d_egs.grp","d_motor.grp"}),"profile prioritizes but retains all groups");
+Check(BavarianReportPresentation.Date("2026-11-28T20:53:46.7439855+02:00")=="28.11.2026 20:53","history date");
+Check(BavarianReportPresentation.Title("Maintenance battery · INCOMPLETE",true)=="Диагностика аккумулятора","localized history title");
+var example257="2026-11-28T20:53:46+02:00\nFault scan · INCOMPLETE\n\nVIN: WBAAA12345BC67890\nGroups read: 1/2\nRecognized fault records: 1\n\nLM · lm_60.prg\nE519\nF_VERSION: 2\nF_HEX_CODE: E51968\nF_ORT_NR: 58649\nF_ORT_TEXT: Alive-Signal vom ALC-System fehlt\nF_VORHANDEN_NR: 35\n\nRAW RESPONSE\nF_HEX_CODE: 123456";
+var parsed257=BavarianReportPresentation.Parse(example257,true);
+Check(parsed257.Partial&&parsed257.Coverage=="1/2"&&parsed257.Records=="1"&&parsed257.Faults.Count==1,"report preserves coverage and excludes raw response");
+Check(parsed257.Faults[0].Code=="E519"&&parsed257.Faults[0].State=="35"&&parsed257.Faults[0].Description.Contains("ALC"),"report fault status and description");
+Check(!BavarianReportPresentation.Friendly(example257,true).Contains("F_HEX_CODE")&&!BavarianReportPresentation.Friendly(example257,true).Contains("WBAAA12345BC67890"),"friendly report excludes raw fields and full VIN");
+Check(BavarianReportPresentation.Parse("2026-11-28T20:53:46+02:00\nFault scan\n\nCAS · cas.prg\nUnverified fault-memory layout; no absence conclusion.\nNo recognized records\nRAW RESPONSE\nJOB_STATUS: OKAY",true).Notes.Count==1,"status-only response remains unverified");
 Console.WriteLine($"{count} checks passed.");

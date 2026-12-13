@@ -93,6 +93,11 @@ namespace BmwDeepObd
             ApplyWindow(a);
             var root=new LinearLayout(a){Orientation=Orientation.Vertical};root.SetBackgroundColor(Bg);root.SetFitsSystemWindows(true);
             var header=new LinearLayout(a){Orientation=Orientation.Horizontal};header.SetGravity(GravityFlags.CenterVertical);header.SetPadding(Dp(a,18),Dp(a,4),Dp(a,8),Dp(a,4));header.SetBackgroundColor(Bg);
+            if(a is not BavarianHomeActivity)
+            {
+                var back=new Button(a){Text="‹",ContentDescription=ru?"Назад":"Back"};Style(back);back.TextSize=24;back.Click+=(s,e)=>navigate(-1);
+                header.AddView(back,new LinearLayout.LayoutParams(Dp(a,46),Dp(a,48)){RightMargin=Dp(a,8)});
+            }
             var brand=Text(a,"BAVARIAN",12,true);brand.LetterSpacing=0.16f;brand.SetTextColor(Blue);header.AddView(brand,new LinearLayout.LayoutParams(0,-2,1));
             var settings=new LinearLayout(a){Orientation=Orientation.Horizontal};settings.SetGravity(GravityFlags.Center);settings.Background=TouchSurface(a,selected==4?Selected:Surface,12);
             settings.AddView(new NavIcon(a,4,selected==4?Blue:Muted),new LinearLayout.LayoutParams(Dp(a,25),Dp(a,25)));
@@ -159,7 +164,7 @@ namespace BmwDeepObd
                 else if(_kind==3){L(5,19,15,9);canvas.DrawCircle(5,19,2,_p);L(15,9,13,5);L(13,5,16,2);L(16,2,17,7);L(17,7,22,8);L(22,8,19,11);L(19,11,15,9);}
                 else if(_kind==5){canvas.DrawRoundRect(3,6,20,18,3,3,_p);L(20,10,22,10);L(22,10,22,14);L(20,14,22,14);L(8,12,15,12);L(11.5f,8.5f,11.5f,15.5f);}
                 else if(_kind==7){canvas.DrawCircle(12,12,9,_p);L(12,6,12,13);canvas.DrawCircle(12,17,0.65f,_p);}
-                else if(_kind==8){L(2,15,4,11);L(4,11,8,10);L(8,10,11,6);L(11,6,16,6);L(16,6,20,10);L(20,10,22,12);L(22,12,22,16);L(2,15,2,17);L(2,17,5,17);canvas.DrawCircle(7,17,2,_p);L(9,17,16,17);canvas.DrawCircle(18,17,2,_p);L(20,17,22,17);L(9,10,18,10);}
+                else if(_kind==8){_p.StrokeWidth=1.1f;L(1,16,1.5f,13);L(1.5f,13,6.5f,12);L(6.5f,12,10,8.5f);L(10,8.5f,15.2f,8.5f);L(15.2f,8.5f,18.3f,12);L(18.3f,12,22.5f,13);L(22.5f,13,23,16);L(23,16,20,16);canvas.DrawCircle(18,16,2,_p);L(16,16,8,16);canvas.DrawCircle(6,16,2,_p);L(4,16,1,16);L(8,12,16.8f,12);L(12.4f,9,12.4f,15.2f);L(16,12,15.6f,10.4f);L(2,14,3.8f,14);L(20.3f,14,22,14);}
                 else if(_kind==6){canvas.DrawRoundRect(4,5,20,21,3,3,_p);L(8,3,8,7);L(16,3,16,7);L(4,10,20,10);L(8,15,11,18);L(11,18,16,13);}
                 else{canvas.DrawCircle(12,12,7,_p);canvas.DrawCircle(12,12,3,_p);for(int i=0;i<8;i++){double t=i*Math.PI/4;L(12+(float)Math.Cos(t)*7,12+(float)Math.Sin(t)*7,12+(float)Math.Cos(t)*10,12+(float)Math.Sin(t)*10);}}
                 canvas.Restore();
@@ -167,6 +172,7 @@ namespace BmwDeepObd
         }
         internal static void NavigateHome(Activity a,int tab)
         {
+            if(tab<0){a.Finish();return;}
             var intent=new Intent(a,typeof(BavarianHomeActivity));intent.PutExtra("bavarian_tab",tab);
             intent.AddFlags(ActivityFlags.ClearTop|ActivityFlags.SingleTop);a.StartActivity(intent);a.Finish();
         }

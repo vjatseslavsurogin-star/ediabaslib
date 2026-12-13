@@ -24,6 +24,7 @@ namespace BmwDeepObd
         private LinearLayout _body,_content;
         private TextView _state;
         private string _report;
+        private bool _comparison;
         private Sample[] _first=Array.Empty<Sample>(),_second=Array.Empty<Sample>();
         private string _a="",_b="";
         private sealed record Sample(DateTimeOffset Time,string Variant,string Job,double Value,string Unit);
@@ -32,14 +33,7 @@ namespace BmwDeepObd
         {
             BavarianUi.ApplyTheme(this);base.OnCreate(saved);SupportActionBar?.Hide();_ru=BavarianLanguage.IsRussian(this);_reports=Intent?.GetBooleanExtra("reports",false)??false;
             BavarianUi.Shell(this,_reports?1:2,_ru,i=>BavarianUi.NavigateHome(this,i),out _body);
-            _body.AddView(BavarianUi.Text(this,T("History","История"),24,true));
-            var tabs=new LinearLayout(this){Orientation=Orientation.Horizontal};_body.AddView(tabs);
-            foreach(bool reports in new[]{true,false})
-            {
-                var tab=new Button(this){Text=reports?T("Scans","Диагностика"):T("Live Data","Параметры")};
-                BavarianUi.Style(tab,_reports==reports);tabs.AddView(tab,new LinearLayout.LayoutParams(0,-2,1));
-                tab.Click+=(s,e)=>{if(_loading||reports==_reports)return;var next=new Intent(this,typeof(BavarianOfflineActivity));next.PutExtra("reports",reports);StartActivity(next);Finish();};
-            }
+            _body.AddView(BavarianUi.Text(this,_reports?T("Diagnostic history","История диагностики"):T("Recorded parameters","Записи параметров"),25,true));
             _body.AddView(BavarianUi.Text(this,_reports?T("Local reports · may contain VIN.","Локальные отчёты · могут содержать VIN."):T("ECU CSV only. Compare the same variant, parameter and unit over elapsed time; driving conditions may differ.","Только ECU CSV. Сравнение одного варианта, параметра и единицы по времени; условия поездок могут отличаться."),13));
             if(_reports)
             {
@@ -54,7 +48,7 @@ namespace BmwDeepObd
             }
             _state=BavarianUi.Text(this,"",13);_body.AddView(_state);
             _content=new LinearLayout(this){Orientation=Orientation.Vertical};_body.AddView(_content);
-            if(_reports&&(Intent?.GetBooleanExtra("latest_scan",false)??false))OpenLatestScan();
+            if(_reports){if(Intent?.GetBooleanExtra("latest_scan",false)==true)OpenLatestScan();else ChooseReport();}
         }
         private void ChooseLog(bool second)
         {
@@ -158,12 +152,12 @@ namespace BmwDeepObd
                 if(IsFinishing||IsDestroyed)return;
                 _state.Text="";
                 if(scans.Count<2){_state.Text=T("Two scans with verified VIN and IDENT (V2.4.5 or later) are needed.","Нужны две проверки с подтверждённым VIN и IDENT (V2.4.5 или новее).");return;}
-                string Label(BavarianScanSnapshot x)=>x.Time+" · "+x.Vin+(x.Partial?T(" · partial"," · частично"):"")+(x.Imported?T(" · restored"," · восстановлено"):"");
+                string Label(BavarianScanSnapshot x)=>BavarianReportPresentation.Date(x.Time)+" · "+BavarianUsability.MaskVin(x.Vin)+(x.Partial?T(" · partial"," · частично"):"")+(x.Imported?T(" · restored"," · восстановлено"):"");
                 new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Choose earlier scan","Выберите раннюю проверку")).SetItems(scans.Select(Label).ToArray(),(d,a)=>{
                     var first=scans[a.Which];var later=scans.Skip(a.Which+1).Where(x=>x.Vin==first.Vin).ToArray();
                     if(later.Length==0){_state.Text=T("No later scan with the same verified VIN.","Нет поздней проверки с тем же подтверждённым VIN.");return;}
                     new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Choose later scan","Выберите позднюю проверку")).SetItems(later.Select(Label).ToArray(),(dd,aa)=>{
-                        try{_report=string.Join("\n",BavarianScanSnapshot.Compare(first,later[aa.Which],_ru));RenderReport();}catch(Exception ex){_state.Text=ex.Message;}
+                        try{_report=string.Join("\n",BavarianScanSnapshot.Compare(first,later[aa.Which],_ru));_comparison=true;RenderReport();}catch(Exception ex){_state.Text=ex.Message;}
                     }).Show();
                 }).Show();
             }catch(Exception ex){if(!IsFinishing&&!IsDestroyed)_state.Text=ex.Message;}finally{_loading=false;}
@@ -171,58 +165,86 @@ namespace BmwDeepObd
         private void RenderReport()
         {
             _content.RemoveAllViews();
-            // Avoid measuring very large TextViews in a ScrollView. Full report stays available for PDF.
+            string friendly=_comparison?_report:BavarianReportPresentation.Friendly(_report,_ru);
+            var report=BavarianReportPresentation.Parse(_report,_ru);
+            if(!_comparison)
+            {
+                var summary=new LinearLayout(this){Orientation=Orientation.Vertical};summary.Background=BavarianUi.Shape(this,BavarianUi.Surface);summary.SetPadding(BavarianUi.Dp(this,14),BavarianUi.Dp(this,12),BavarianUi.Dp(this,14),BavarianUi.Dp(this,12));
+                summary.AddView(BavarianUi.Text(this,report.Title,21,true));summary.AddView(BavarianUi.Text(this,report.Date,13));
+                summary.AddView(BavarianUi.Text(this,T("Groups read: ","Групп прочитано: ")+report.Coverage+"   ·   "+T("Records: ","Записи: ")+report.Records,17,true));
+                if(report.Partial){var warning=BavarianUi.Text(this,T("Partial check","Частичная проверка"),14,true);warning.SetTextColor(BavarianUi.Warning);summary.AddView(warning);}
+                _content.AddView(summary);
+                foreach(var fault in report.Faults)
+                {
+                    var card=new LinearLayout(this){Orientation=Orientation.Vertical};card.Background=BavarianUi.Shape(this,BavarianUi.Surface);card.SetPadding(BavarianUi.Dp(this,14),BavarianUi.Dp(this,12),BavarianUi.Dp(this,14),BavarianUi.Dp(this,12));
+                    var title=BavarianUi.Text(this,fault.Module+" · "+fault.Code+" · "+BavarianReportPresentation.Status(fault.State,_ru),15,true);title.SetTextColor(fault.State=="35"?BavarianUi.Danger:fault.State=="33"?BavarianUi.Warning:BavarianUi.Muted);card.AddView(title);card.AddView(BavarianUi.Text(this,fault.Description,14,true));
+                    _content.AddView(card,new LinearLayout.LayoutParams(-1,-2){TopMargin=BavarianUi.Dp(this,6)});
+                }
+                if(report.Faults.Count==0)_content.AddView(BavarianUi.Text(this,T("No structured fault records available. See technical details.","Нет структурированных записей. См. технические подробности."),14));
+                foreach(var note in report.Notes)_content.AddView(BavarianUi.Text(this,note,13));
+            }
+            else _content.AddView(BavarianUi.Text(this,friendly,14));
+            BavarianUi.Action(_content,T("Save PDF report","Сохранить PDF-отчёт"),(s,e)=>ExportReport(725),true);
+            var details=new LinearLayout(this){Orientation=Orientation.Vertical,Visibility=ViewStates.Gone};
+            BavarianUi.Action(_content,T("Technical details","Технические подробности"),(s,e)=>details.Visibility=details.Visibility==ViewStates.Visible?ViewStates.Gone:ViewStates.Visible);
             int end=BavarianPresentationLimits.PreviewEnd(_report);
-            bool shortened=end<_report.Length;
-            _content.AddView(BavarianUi.Text(this,_report.Substring(0,end),13));
-            if(shortened)_content.AddView(BavarianUi.Text(this,T("Preview shortened; PDF contains the complete report.","Предпросмотр сокращён; PDF содержит полный отчёт."),13,true));
-            BavarianUi.Action(_content,T("Save PDF","Сохранить PDF"),(s,e)=>{if(_loading)return;var intent=new Intent(Intent.ActionCreateDocument);intent.AddCategory(Intent.CategoryOpenable);intent.SetType("application/pdf");intent.PutExtra(Intent.ExtraTitle,"Bavarian-report.pdf");StartActivityForResult(intent,725);},true);
+            details.AddView(BavarianUi.Text(this,_report.Substring(0,end),12));
+            if(end<_report.Length)details.AddView(BavarianUi.Text(this,T("Preview shortened; technical export contains all data.","Предпросмотр сокращён; технический экспорт содержит все данные."),12));
+            BavarianUi.Action(details,T("Export original TXT","Экспорт исходного TXT"),(s,e)=>ExportReport(726));
+            _content.AddView(details);
+        }
+        private void ExportReport(int request)
+        {
+            if(_loading||_report==null)return;var intent=new Intent(Intent.ActionCreateDocument);intent.AddCategory(Intent.CategoryOpenable);intent.SetType(request==725?"application/pdf":"text/plain");intent.PutExtra(Intent.ExtraTitle,request==725?"Bavarian-report.pdf":"Bavarian-technical.txt");StartActivityForResult(intent,request);
         }
         private async void OpenLatestScan()
         {
             if(_loading)return;_loading=true;
-            try{string dir=Path.Combine(FilesDir.AbsolutePath,"bavarian-history");string path=Directory.Exists(dir)?Directory.GetFiles(dir,"*.txt").OrderByDescending(x=>x,StringComparer.Ordinal).FirstOrDefault(x=>File.Exists(Path.ChangeExtension(x,".scan.json"))):null;if(path==null){_state.Text=T("No saved scans","Нет сохранённых проверок");return;}var report=await Task.Run(()=>{if(new FileInfo(path).Length>512*1024)throw new IOException("Report exceeds viewer limit");return File.ReadAllText(path);});if(IsFinishing||IsDestroyed)return;_report=report;RenderReport();}catch(Exception ex){if(!IsFinishing&&!IsDestroyed)_state.Text=ex.Message;}finally{_loading=false;}
+            try{string dir=Path.Combine(FilesDir.AbsolutePath,"bavarian-history");string path=Directory.Exists(dir)?Directory.GetFiles(dir,"*.txt").OrderByDescending(x=>x,StringComparer.Ordinal).FirstOrDefault(x=>File.Exists(Path.ChangeExtension(x,".scan.json"))):null;if(path==null){_state.Text=T("No saved scans","Нет сохранённых проверок");return;}var report=await Task.Run(()=>{if(new FileInfo(path).Length>512*1024)throw new IOException("Report exceeds viewer limit");return File.ReadAllText(path);});if(IsFinishing||IsDestroyed)return;_report=report;_comparison=false;RenderReport();}catch(Exception ex){if(!IsFinishing&&!IsDestroyed)_state.Text=ex.Message;}finally{_loading=false;}
         }
         private async void ChooseReport()
         {
-            if(_loading)return;
-            _loading=true;
+            if(_loading)return;_loading=true;
             try
             {
                 string dir=Path.Combine(FilesDir.AbsolutePath,"bavarian-history");var files=Directory.Exists(dir)?Directory.GetFiles(dir,"*.txt").OrderByDescending(x=>x,StringComparer.Ordinal).ToArray():Array.Empty<string>();
+                var headers=await Task.Run(()=>files.Select(file=>{try{return File.ReadLines(file).Take(2).ToArray();}catch(Exception){return Array.Empty<string>();}}).ToArray());
+                if(IsFinishing||IsDestroyed)return;_content.RemoveAllViews();_report=null;_state.Text="";
                 if(files.Length==0){_state.Text=T("No saved reports.","Нет сохранённых отчётов.");return;}
-                var labels=await Task.Run(()=>files.Select(file=>{try{return string.Join(" · ",File.ReadLines(file).Take(2));}catch(Exception){return Path.GetFileName(file);}}).ToArray());
-                if(IsFinishing||IsDestroyed)return;
-                new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetItems(labels,async(d,a)=>{
-                    if(_loading)return;_loading=true;
-                    try
-                    {
-                        string file=files[a.Which];_state.Text=T("Loading report…","Загрузка отчёта…");
-                        var report=await Task.Run(()=>{if(new FileInfo(file).Length>512*1024)throw new IOException("Report exceeds PDF export limit");return File.ReadAllText(file);});
-                        if(IsFinishing||IsDestroyed)return;_report=report;_state.Text="";RenderReport();
-                    }catch(Exception ex){if(!IsFinishing&&!IsDestroyed)_state.Text=ex.Message;}finally{_loading=false;}
-                }).Show();
+                string day=null;
+                for(int i=0;i<files.Length;i++)
+                {
+                    string file=files[i];var header=headers[i];string date=BavarianReportPresentation.Date(header.FirstOrDefault(),true);
+                    if(day!=date){day=date;_content.AddView(BavarianUi.Text(this,day,14,true),new LinearLayout.LayoutParams(-1,-2){TopMargin=BavarianUi.Dp(this,12)});}
+                    string raw=header.Skip(1).FirstOrDefault()??"";
+                    var card=new LinearLayout(this){Orientation=Orientation.Vertical};card.Background=BavarianUi.TouchSurface(this,BavarianUi.Surface);card.SetPadding(BavarianUi.Dp(this,14),BavarianUi.Dp(this,12),BavarianUi.Dp(this,14),BavarianUi.Dp(this,12));card.Clickable=true;card.Focusable=true;
+                    card.AddView(BavarianUi.Text(this,BavarianReportPresentation.Title(raw,_ru),16,true));
+                    card.AddView(BavarianUi.Text(this,BavarianReportPresentation.Date(header.FirstOrDefault())+(raw.Contains("INCOMPLETE")?T(" · Partial"," · Частичная"):""),12));
+                    card.Click+=async(s,e)=>{if(_loading)return;_loading=true;try{var report=await Task.Run(()=>{if(new FileInfo(file).Length>512*1024)throw new IOException("Report exceeds viewer limit");return File.ReadAllText(file);});if(IsFinishing||IsDestroyed)return;_report=report;_comparison=false;RenderReport();if(_body.Parent is ScrollView scroll)scroll.Post(new Java.Lang.Runnable(()=>scroll.ScrollTo(0,0)));}catch(Exception ex){if(!IsFinishing&&!IsDestroyed)_state.Text=ex.Message;}finally{_loading=false;}};
+                    _content.AddView(card,new LinearLayout.LayoutParams(-1,-2){TopMargin=BavarianUi.Dp(this,6)});
+                }
             }catch(Exception ex){if(!IsFinishing&&!IsDestroyed)_state.Text=ex.Message;}finally{_loading=false;}
         }
         protected override async void OnActivityResult(int requestCode,Result resultCode,Intent data)
         {
             base.OnActivityResult(requestCode,resultCode,data);
-            if(requestCode!=725||resultCode!=Result.Ok||data?.Data==null||_report==null||_loading)return;
-            string report=_report;var uri=data.Data;bool ru=_ru;_loading=true;_state.Text=T("Exporting PDF…","Экспорт PDF…");
+            if((requestCode!=725&&requestCode!=726)||resultCode!=Result.Ok||data?.Data==null||_report==null||_loading)return;
+            string report=requestCode==725&&!_comparison?BavarianReportPresentation.Friendly(_report,_ru):_report;var uri=data.Data;bool ru=_ru;_loading=true;_state.Text=T("Exporting PDF…","Экспорт PDF…");
             try
             {
                 await Task.Run(()=>{
                 using var output=ContentResolver.OpenOutputStream(uri,"wt");
                 if(output==null)throw new IOException("Unable to open destination");
+                if(requestCode==726){using var writer=new StreamWriter(output,new UTF8Encoding(false));writer.Write(report);writer.Flush();return;}
                 using var pdf=new PdfDocument();
                 using var paint=new Paint(PaintFlags.AntiAlias);
                 using var normal=Typeface.Create("sans-serif",TypefaceStyle.Normal);
                 using var medium=Typeface.Create("sans-serif-medium",TypefaceStyle.Normal);
                 var ink=Color.ParseColor("#202228");
                 var muted=Color.ParseColor("#586578");
-                var amber=Color.ParseColor("#FF781F");
+                var amber=Color.ParseColor("#DCA251");
                 var dark=Color.ParseColor("#17191D");
-                var pale=Color.ParseColor("#FFF0E5");
+                var pale=Color.ParseColor("#FFF3DF");
                 var rule=Color.ParseColor("#E2E5E9");
                 const float left=38,right=557,bottom=780;
                 int pageNumber=0;
@@ -251,10 +273,12 @@ namespace BmwDeepObd
                     FinishPage();
                     page=pdf.StartPage(new PdfDocument.PageInfo.Builder(595,842,++pageNumber).Create());
                     var c=page.Canvas;c.DrawColor(Color.White);
-                    Fill(c,0,0,595,76,dark);Fill(c,0,76,595,80,amber);
-                    Font(19,amber,true);c.DrawText("BAVARIAN",left,31,paint);
-                    Font(11,Color.White);c.DrawText(Local("DIAGNOSTIC REPORT","ДИАГНОСТИЧЕСКИЙ ОТЧЁТ"),left,51,paint);
-                    Font(9,muted);c.DrawText(Local("Saved ECU data • not a repair certificate","Сохранённые данные ECU • не заключение о ремонте"),left,99,paint);
+                    Fill(c,left,27,left+34,61,dark);
+                    Font(26,amber,true);c.DrawText("B",left+8,54,paint);
+                    Font(20,ink,true);c.DrawText("BAVARIAN DIAGNOSTICS",left+45,42,paint);
+                    Font(10,muted);c.DrawText(Local("VEHICLE DIAGNOSTIC REPORT","ОТЧЁТ О ДИАГНОСТИКЕ АВТОМОБИЛЯ"),left+45,57,paint);
+                    Fill(c,left,76,right,79,amber);
+                    Font(9,muted);c.DrawText(Local("Saved readings · not a repair certificate","Сохранённые данные · не заключение о ремонте"),left,99,paint);
                     y=118;
                 }
                 var modules=BavarianScanCatalog.DiscoveryGroups.Select(BavarianScanCatalog.Module).ToHashSet(StringComparer.Ordinal);
@@ -270,10 +294,10 @@ namespace BmwDeepObd
                 foreach(string source in report.Replace("\r","").Split('\n'))
                 {
                     if(source.Length==0){if(y+7<=bottom)y+=7;continue;}
-                    bool heading=IsModule(source);
+                    bool heading=IsModule(source)||source==Local("Fault records","Обнаруженные записи")||source==Local("Next steps","Дальнейшие действия");
                     bool field=IsField(source);
                     float size=heading?11.5f:10f;
-                    var color=heading?ink:field?dark:ink;
+                    var color=source.EndsWith(" · "+Local("Active","Активная"),StringComparison.Ordinal)?Color.ParseColor("#B3262D"):source.EndsWith(" · "+Local("Stored","Сохранённая"),StringComparison.Ordinal)?Color.ParseColor("#875817"):heading?ink:field?dark:ink;
                     int offset=0;bool first=true;
                     while(offset<source.Length)
                     {
@@ -305,7 +329,7 @@ namespace BmwDeepObd
                 FinishPage();
                 pdf.WriteTo(output);output.Flush();
                 });
-                if(!IsFinishing&&!IsDestroyed)_state.Text=T("PDF saved.","PDF сохранён.");
+                if(!IsFinishing&&!IsDestroyed)_state.Text=requestCode==725?T("PDF saved.","PDF сохранён."):T("Technical report saved.","Технический отчёт сохранён.");
             }catch(Exception ex){if(!IsFinishing&&!IsDestroyed)_state.Text=T("PDF not saved: ","PDF не сохранён: ")+ex.Message;}finally{_loading=false;}
         }
     }

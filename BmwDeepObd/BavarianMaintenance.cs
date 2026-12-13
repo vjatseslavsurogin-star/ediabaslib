@@ -30,23 +30,23 @@ namespace BmwDeepObd
         {
             if(mode=="battery_read")mode="battery"; // unified screen; explicit write confirmation and gates unchanged
             _maintenanceMode=mode;SupportActionBar?.Hide();
-            BavarianUi.Shell(this,mode=="battery"||mode=="battery_read"||mode=="cbs"||mode=="ima"?3:1,_ru,i=>{if(_busy){_output.Text=T("Stop the request first.","Сначала остановите запрос.");return;}BavarianUi.NavigateHome(this,i);},out _body);
+            BavarianUi.Shell(this,Intent?.GetIntExtra("bavarian_owner",BavarianUsability.OwnerTab(mode))??BavarianUsability.OwnerTab(mode),_ru,i=>{if(_busy){_output.Text=T("Stop the request first.","Сначала остановите запрос.");return;}BavarianUi.NavigateHome(this,i);},out _body);
             AddText(mode switch {"battery" or "battery_read"=>T("Battery management","Аккумулятор"),"cbs"=>T("Service intervals","Сервисные интервалы"),"ima"=>T("Injector codes","Коды форсунок"),"mileage"=>T("Mileage check","Проверка пробега"),"glow"=>T("Glow system","Свечи накаливания"),_=>T("ECU information","Информация ECU")},26);
-            _state=AddText("",14);
+            _state=AddText("",14);_state.Clickable=true;_state.Click+=(s,e)=>RequestUsb();
             _maintenanceRead=AddButton(mode=="battery_read"||mode=="battery"?T("Refresh battery","Обновить данные"):T("Read data","Прочитать данные"),async(s,e)=>await MaintenanceAsync(false));BavarianUi.Style(_maintenanceRead,true);
             if(mode=="mileage")AddText(T("Mileage records may be synchronized or stored with offsets. Matching values do not prove authenticity.","Пробеги могут синхронизироваться или храниться со смещением. Совпадение не доказывает подлинность."),13);
             _maintenanceStop=AddButton(T("Stop request","Остановить запрос"),(s,e)=>_cancel?.Cancel());
-            if(mode=="battery_read"||mode=="battery"||mode=="cbs"){_maintenanceCards=new LinearLayout(this){Orientation=Orientation.Vertical};_body.AddView(_maintenanceCards);}
+            if(mode=="battery_read"||mode=="battery"||mode=="cbs"||mode=="mileage"){_maintenanceCards=new LinearLayout(this){Orientation=Orientation.Vertical};_body.AddView(_maintenanceCards);}
             if(mode=="battery")
             {
-                _maintenanceWrite=AddButton(T("Register new battery","Зарегистрировать новый АКБ"),(s,e)=>ConfirmBattery());_maintenanceWrite.Visibility=ViewStates.Gone;
+                _maintenanceWrite=AddButton(T("Register new battery","Зарегистрировать новый АКБ"),(s,e)=>ConfirmBattery());_maintenanceWrite.Enabled=false;
             }
             _output=AddText(T("No readings yet.","Данные ещё не прочитаны."),15);
             if(_maintenanceCards!=null){_output.Visibility=ViewStates.Gone;RenderMaintenancePlaceholder();}
             var more=AddButton(T("More ···","Ещё ···"),(s,e)=>{
                 if(_busy)return;var labels=new List<string>();var actions=new List<Action>();
                 if(_maintenanceCards!=null){labels.Add(T("Raw data","Исходные данные"));actions.Add(()=>_output.Visibility=_output.Visibility==ViewStates.Visible?ViewStates.Gone:ViewStates.Visible);}
-                if(_maintenanceWrite?.Enabled==true){labels.Add(_maintenanceWrite.Text);actions.Add(ConfirmBattery);}
+
                 AddTestExport(labels,actions);
                 labels.Add(T("Developer report","Инженерный отчёт"));actions.Add(ShareReport);
                 BavarianUi.Sheet(this,T("Actions","Действия"),labels.ToArray(),i=>actions[i](),_ru);
@@ -70,7 +70,7 @@ namespace BmwDeepObd
             _state.SetTextColor(_busy?BavarianUi.Blue:ready?BavarianUi.Warning:BavarianUi.Muted);
             _maintenanceRead.Enabled=ready&&!_busy;_maintenanceRead.Visibility=_busy?ViewStates.Gone:ViewStates.Visible;_maintenanceStop.Visibility=_busy?ViewStates.Visible:ViewStates.Gone;
             if(_maintenanceMode=="cbs"&&(!usb||_cbsEndpoint!=endpointName))InvalidateCbs();
-            if(_maintenanceWrite!=null)_maintenanceWrite.Enabled=usb&&!_busy&&_maintenanceIdentity!=null&&SystemClock.ElapsedRealtime()-_maintenanceReadAt<120000;
+            if(_maintenanceWrite!=null){_maintenanceWrite.Enabled=usb&&!_busy&&_maintenanceIdentity!=null&&SystemClock.ElapsedRealtime()-_maintenanceReadAt<120000;_maintenanceWrite.Visibility=_busy?ViewStates.Gone:ViewStates.Visible;}
         }
         private void ConfirmBattery()
         {
@@ -91,7 +91,7 @@ namespace BmwDeepObd
             InvalidateCbs();
             _maintenanceIdentity=null;_maintenanceReadAt=0;_busy=true;_activeDevice=d.DeviceName;_cancel=new CancellationTokenSource(TimeSpan.FromSeconds(90));
             BeginTestSession("maintenance-"+_maintenanceMode+(write?"-registration":""),d.Name,null);
-            var token=_cancel.Token;RefreshMaintenance();_maintenanceCards?.RemoveAllViews();_output.Text=T("Waiting for ECU…","Ожидание ECU…");
+            var token=_cancel.Token;RefreshMaintenance();_maintenanceCards?.RemoveAllViews();RenderMaintenancePlaceholder();_output.Text=T("Waiting for ECU…","Ожидание ECU…");
             try
             {
                 var result=await Task.Run(()=>ReadMaintenance(m,d.DeviceName,_maintenanceMode,write,identity,token));
@@ -102,7 +102,7 @@ namespace BmwDeepObd
                 if(_maintenanceMode=="cbs"&&!result.Incomplete&&!token.IsCancellationRequested&&!d.Bluetooth&&result.CbsDdeIdentity!=null)
                 {_cbsPositions=result.CbsPositions;_cbsDdeIdentity=result.CbsDdeIdentity;_cbsEndpoint=d.DeviceName;_cbsReadAt=SystemClock.ElapsedRealtime();}
                 RenderMaintenanceCards(result);
-                _output.Visibility=write||result.Incomplete||result.Cards.Count==0?ViewStates.Visible:ViewStates.Gone;
+                _output.Visibility=write||_maintenanceCards==null?ViewStates.Visible:ViewStates.Gone;
                 if(!write&&result.Identity!=null&&!result.Incomplete&&!token.IsCancellationRequested)
                 {_maintenanceIdentity=result.Identity;_maintenanceDevice=d.DeviceName;_maintenanceReadAt=SystemClock.ElapsedRealtime();}
                 if(!saved){_output.Visibility=ViewStates.Visible;_output.Text+="\n"+T("Local report not saved.","Локальный отчёт не сохранён.");}
@@ -138,13 +138,8 @@ namespace BmwDeepObd
         private void RenderMaintenancePlaceholder()
         {
             if(_maintenanceCards==null)return;
-            string[] labels=_maintenanceMode=="cbs"?new[]{T("Service intervals","Сервисные интервалы")}:new[]{T("State of charge","Уровень заряда"),T("Voltage","Напряжение"),"SOH"};
-            foreach(string label in labels)
-            {
-                var card=new LinearLayout(this){Orientation=Orientation.Vertical};card.Background=BavarianUi.Shape(this,BavarianUi.Surface,20);card.SetPadding(Dp(16),Dp(14),Dp(16),Dp(14));
-                card.AddView(BavarianUi.Text(this,label,14));card.AddView(BavarianUi.Text(this,"—",24,true));_maintenanceCards.AddView(card,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(8)});
-            }
-            _maintenanceCards.AddView(BavarianUi.Text(this,T("Read data to see current ECU values.","Прочитайте данные для отображения показаний ECU."),13));
+            if(_maintenanceMode=="battery"||_maintenanceMode=="mileage"){RenderMaintenanceCards(new MaintenanceResult(),true);return;}
+            _maintenanceCards.AddView(BavarianUi.Text(this,T("Connect and read service intervals.","Подключитесь и прочитайте сервисные интервалы."),14));
         }
         private void RenderCbsGroups(MaintenanceResult result)
         {
@@ -178,14 +173,14 @@ namespace BmwDeepObd
                 _maintenanceCards.AddView(card,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(8)});
             }
         }
-        private void RenderMaintenanceCards(MaintenanceResult result)
+        private void RenderMaintenanceCards(MaintenanceResult result,bool placeholder=false)
         {
             if(_maintenanceCards==null)return;
             _maintenanceCards.RemoveAllViews();
-            if(result.Incomplete||result.Cards.Count==0)_maintenanceCards.AddView(BavarianUi.Text(this,T("Partial / unavailable data. See raw report.","Неполные / недоступные данные. См. исходный отчёт."),14,true));
+            if(!placeholder&&(result.Incomplete||result.Cards.Count==0))_maintenanceCards.AddView(BavarianUi.Text(this,T("Partial / unavailable data. See raw report.","Неполные / недоступные данные. См. исходный отчёт."),14,true));
             if(_maintenanceMode=="battery"||_maintenanceMode=="battery_read")
             {
-                _maintenanceCards.AddView(BavarianUi.Text(this,T("Read at: ","Считано: ")+DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss",CultureInfo.InvariantCulture),12));
+                if(!placeholder)_maintenanceCards.AddView(BavarianUi.Text(this,T("Read at: ","Считано: ")+DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss",CultureInfo.InvariantCulture),12));
                 LinearLayout Tile(string label,string value)
                 {
                     var c=new LinearLayout(this){Orientation=Orientation.Vertical};c.Background=BavarianUi.Shape(this,BavarianUi.Surface);
@@ -199,19 +194,19 @@ namespace BmwDeepObd
                 for(int i=0;i<4;i+=2)
                 {
                     var row=new LinearLayout(this){Orientation=Orientation.Horizontal};
-                    for(int j=i;j<i+2;j++)row.AddView(Tile(labels[j],labels[j]=="SOH"&&Value(labels[j])=="—"?T("Not available","Недоступно"):Value(labels[j])),new LinearLayout.LayoutParams(0,-2,1){RightMargin=Dp(4)});
+                    for(int j=i;j<i+2;j++)row.AddView(Tile(labels[j],labels[j]=="SOH"&&Value(labels[j])=="—"?T("Not available","Недоступно"):Value(labels[j])),new LinearLayout.LayoutParams(0,-1,1){RightMargin=Dp(4)});
                     _maintenanceCards.AddView(row,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(4)});
                 }
                 void Expand(string title,IEnumerable<(string Label,string Value)> items)
                 {
                     var panel=new LinearLayout(this){Orientation=Orientation.Vertical,Visibility=ViewStates.Gone};
                     BavarianUi.Action(_maintenanceCards,title,(s,e)=>panel.Visibility=panel.Visibility==ViewStates.Visible?ViewStates.Gone:ViewStates.Visible);
-                    foreach(var item in items)panel.AddView(BavarianUi.Text(this,item.Label+" · "+BavarianCompactPresentation.Number(item.Value),14),new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(4)});
+                    var rows=items.ToArray();if(rows.Length==0)panel.AddView(BavarianUi.Text(this,T("No verified readings","Нет подтверждённых данных"),13));foreach(var item in rows)panel.AddView(BavarianUi.Text(this,item.Label+" · "+BavarianCompactPresentation.Number(item.Value),14),new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(4)});
                     _maintenanceCards.AddView(panel);
                 }
                 var chargeLabels=new[]{T("Calculated charge","Расчётный заряд"),T("Startability threshold","Граница пуска")};
                 var chargeRow=new LinearLayout(this){Orientation=Orientation.Horizontal};
-                foreach(var label in chargeLabels)chargeRow.AddView(Tile(label,result.BatteryDetails.FirstOrDefault(x=>x.Label==label).Value??"—"),new LinearLayout.LayoutParams(0,-2,1){RightMargin=Dp(4)});
+                foreach(var label in chargeLabels)chargeRow.AddView(Tile(label,result.BatteryDetails.FirstOrDefault(x=>x.Label==label).Value??"—"),new LinearLayout.LayoutParams(0,-1,1){RightMargin=Dp(4)});
                 _maintenanceCards.AddView(chargeRow,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(4)});
                 Expand(T("Charge history","История заряда"),result.BatteryDetails.Where(x=>x.Label.Contains(T("days ago","дней назад"))));
                 Expand(T("Advanced data","Дополнительные данные"),result.BatteryDetails.Where(x=>!x.Label.Contains(T("days ago","дней назад"))));
@@ -221,6 +216,7 @@ namespace BmwDeepObd
                 return;
             }
             if(_maintenanceMode=="cbs"){RenderCbsGroups(result);return;}
+            if(_maintenanceMode=="mileage"){RenderMileageCards(result);return;}
             foreach(var item in result.Cards)
             {
                 var card=new LinearLayout(this){Orientation=Orientation.Vertical};card.Background=BavarianUi.Shape(this,BavarianUi.Surface);
@@ -230,6 +226,20 @@ namespace BmwDeepObd
                 var reading=BavarianUi.Text(this,shown,15,true);
                 card.AddView(reading);_maintenanceCards.AddView(card,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(4)});
             }
+        }
+        private void RenderMileageCards(MaintenanceResult result)
+        {
+            var labels=new[]{"DDE","KOMBI RAM","KOMBI EEPROM","KOMBI CAS"};
+            var values=new List<double>();
+            foreach(string label in labels)
+            {
+                string raw=result.Cards.FirstOrDefault(x=>x.Label==label).Value;var km=BavarianUsability.MileageKm(raw);if(km.HasValue)values.Add(km.Value);
+                var card=new LinearLayout(this){Orientation=Orientation.Vertical};card.Background=BavarianUi.Shape(this,BavarianUi.Surface);card.SetPadding(Dp(14),Dp(12),Dp(14),Dp(12));
+                string title=label=="KOMBI CAS"?T("CAS value reported by KOMBI","CAS по данным панели приборов"):label;
+                card.AddView(BavarianUi.Text(this,title,14,true));card.AddView(BavarianUi.Text(this,km.HasValue?km.Value.ToString("#,0",CultureInfo.InvariantCulture).Replace(","," ")+T(" km"," км"):"—",23,true));
+                _maintenanceCards.AddView(card,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(6)});
+            }
+            _maintenanceCards.AddView(BavarianUi.Text(this,T("Difference between available readings: ","Разница доступных показаний: ")+(values.Count>=2?(values.Max()-values.Min()).ToString("0.#",CultureInfo.InvariantCulture)+T(" km"," км"):"—"),16,true));
         }
         private MaintenanceResult ReadMaintenance(UsbManager manager,string endpoint,string mode,bool write,string expected,CancellationToken token,BavarianCbsReset.Position reset=null,string expectedDde=null)
         {
@@ -365,8 +375,8 @@ namespace BmwDeepObd
                         }
                         else if(mode=="mileage")
                         {
-                            if(variant=="d50m57e0.prg")lines.Add("DDE: "+Format(Read("STATUS_KILOMETERSTAND"),"STAT_KILOMETERSTAND"));
-                            else {var km=Read("STATUS_GLOBAL_KM");string unit=Field(km,"STAT_GWSZ_EINH")??"";foreach(var key in new[]{"RAM","EEPROM","CAS"})lines.Add("KOMBI "+key+": "+(Field(km,"STAT_GWSZ_"+key)??"—")+" "+unit);}
+                            if(variant=="d50m57e0.prg"){string val=Format(Read("STATUS_KILOMETERSTAND"),"STAT_KILOMETERSTAND");lines.Add("DDE: "+val);result.Cards.Add(("DDE",val));}
+                            else {var km=Read("STATUS_GLOBAL_KM");string unit=Field(km,"STAT_GWSZ_EINH")??"";foreach(var key in new[]{"RAM","EEPROM","CAS"}){string val=(Field(km,"STAT_GWSZ_"+key)??"—")+" "+unit;lines.Add("KOMBI "+key+": "+val);result.Cards.Add(("KOMBI "+key,val));}}
                         }
                         else if(mode=="cbs")
                         {

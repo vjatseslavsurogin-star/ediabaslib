@@ -231,7 +231,7 @@ namespace BmwDeepObd
         {
             base.OnDraw(canvas);
             float d=Resources.DisplayMetrics.Density;
-            canvas.DrawColor(BavarianUi.Surface);
+            _p.Color=BavarianUi.Surface;_p.SetStyle(Paint.Style.Fill);canvas.DrawRoundRect(0,0,Width,Height,16*d,16*d,_p);
             _p.Color=BavarianUi.White;_p.TextSize=13*d;
             string caption=_quality switch {
                 "engine_off"=>_ru?"Двигатель заглушён · исходные":"Engine off · raw",
@@ -242,9 +242,9 @@ namespace BmwDeepObd
                 "demo"=>"DEMO",
                 _=>_ru?"Коррекции цилиндров":"Cylinder corrections"};
             canvas.DrawText(caption,8*d,18*d,_p);
-            if(_samples.Length!=6){canvas.DrawText(_ru?"Ожидание 6 значений":"Waiting for 6 values",8*d,40*d,_p);return;}
+            bool complete=_samples.Length==6;
             _p.TextSize=11*d;
-            canvas.DrawText(_samples[0].Unit+"  ·  -5 / +5",8*d,36*d,_p);
+            canvas.DrawText(complete?_samples[0].Unit+"  ·  -5 / +5":(_ru?"Нет данных · шкала −5 / +5":"No readings · scale −5 / +5"),8*d,36*d,_p);
             const double max=5;
             float left=52*d,right=Width-78*d,mid=(left+right)/2;
             if(right<=left)return;
@@ -256,6 +256,7 @@ namespace BmwDeepObd
                 float y=top+i*step+step*0.68f;
                 _p.Color=BavarianUi.White;_p.TextSize=12*d;
                 canvas.DrawText((_ru?"Цил. ":"Cyl. ")+(i+1),8*d,y,_p);
+                if(!complete){_p.Color=BavarianUi.Muted;canvas.DrawText("—",right+5*d,y,_p);continue;}
                 float x=mid+(float)Math.Clamp(_samples[i].Value/max,-1,1)*(right-left)/2;
                 _p.Color=_quality=="warm_idle"||_quality=="demo"?BavarianUi.Blue:BavarianUi.Muted;
                 canvas.DrawRect(Math.Min(mid,x),y-13*d,Math.Max(mid,x),y-2*d,_p);
@@ -347,7 +348,7 @@ namespace BmwDeepObd
                 }
                 var card=new LinearLayout(Context){Orientation=Orientation.Vertical};card.SetPadding(Dp(10),Dp(8),Dp(10),Dp(8));
                 card.Background=BavarianUi.Shape(Context,BavarianUi.Surface,14);
-                var lp=new LinearLayout.LayoutParams(0,-2,1);lp.SetMargins(Dp(4),0,Dp(4),0);row.AddView(card,lp);
+                var lp=new LinearLayout.LayoutParams(0,-1,1);lp.SetMargins(Dp(4),0,Dp(4),0);row.AddView(card,lp);
                 var members=groups[i];
                 bool pair=members.Length==2;
                 if(pair)

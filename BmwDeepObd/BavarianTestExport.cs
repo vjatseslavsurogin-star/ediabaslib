@@ -69,7 +69,7 @@ namespace BmwDeepObd
                 {
                     void TextEntry(string name,string text){using var stream=zip.CreateEntry(name).Open();using var writer=new StreamWriter(stream,new UTF8Encoding(false));writer.Write(text);}
                     bool hasCsv=BavarianUsability.SessionCsv(session.Csv,File.Exists)!=null;
-                    TextEntry("session.txt","Bavarian Diagnostics 2.5.6\nOperation: "+session.Name+"\nAdapter: "+session.Adapter+"\nStarted: "+session.Started+"\nEnded: "+session.Ended+"\nLog truncated: "+session.Truncated+"\nCSV included: "+hasCsv+"\nOnly this operation is included; raw fields depend on ECU response.");
+                    TextEntry("session.txt","Bavarian Diagnostics 2.5.7\nOperation: "+session.Name+"\nAdapter: "+session.Adapter+"\nStarted: "+session.Started+"\nEnded: "+session.Ended+"\nLog truncated: "+session.Truncated+"\nCSV included: "+hasCsv+"\nOnly this operation is included; raw fields depend on ECU response.");
                     TextEntry("ecu-log.txt",session.Log.ToString());TextEntry("report.txt",session.Report.ToString());
                     if(hasCsv){using var input=File.OpenRead(session.Csv);using var dest=zip.CreateEntry("session.csv").Open();input.CopyTo(dest);}
                 }
