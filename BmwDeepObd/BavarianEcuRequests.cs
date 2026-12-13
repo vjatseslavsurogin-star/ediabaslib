@@ -43,7 +43,7 @@ namespace BmwDeepObd
         }
         private static string Describe(Exception ex)
         {
-            if(ex is OperationCanceledException)return "Request cancelled";
+            if(ex is System.OperationCanceledException)return "Request cancelled";
             if(ex is EdiabasNet.EdiabasNetException ee)return "EDIABAS "+ee.ErrorCode+" — "+EdiabasNet.GetErrorDescription(ee.ErrorCode);
             if(ex is IOException || ex is InvalidOperationException)return ex.GetType().Name+": "+ex.Message;
             return BavarianLanguage.Error("Diagnostic request failed",ex);

@@ -114,6 +114,18 @@ jobs:
           }
           dotnet build BmwDeepObd/BmwDeepObd.csproj -c Debug -f net11.0-android37.2 -p:EnableAndroidTargets=true -p:BavarianUsbBaseline=true -p:AndroidPackageFormat=apk -p:AndroidPackageFormats=apk -p:EmbedAssembliesIntoApk=true -p:AndroidKeyStore=false @abiArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Inspect the actual restored dependency graph rather than assuming a reference was applied.
+          foreach ($assetPath in @('BmwDeepObd/obj/project.assets.json','Tools/Psdz/PsdzRpcClientLibrary/obj/project.assets.json')) {
+            if (Test-Path $assetPath) {
+              $assets = Get-Content $assetPath -Raw | ConvertFrom-Json
+              foreach ($target in $assets.targets.PSObject.Properties) {
+                if ($target.Name -match 'android') {
+                  $json = @($target.Value.PSObject.Properties.Name | Where-Object { $_ -like 'System.Text.Json/*' })
+                  Write-Host "$assetPath :: $($target.Name) :: $($json -join ', ')"
+                }
+              }
+            }
+          }
           $apk = Get-ChildItem BmwDeepObd/bin -Recurse -Filter '*-Signed.apk'
           if (@($apk).Count -ne 1) { throw 'Expected exactly one signed debug APK.' }
           New-Item -ItemType Directory -Force artifacts | Out-Null

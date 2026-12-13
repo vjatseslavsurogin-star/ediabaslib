@@ -18,7 +18,8 @@
     <PackageReference Include="MessagePack" Version="3.1.12" />
     <PackageReference Include="Nerdbank.MessagePack" Version="1.4.104" />
     <PackageReference Include="StreamJsonRpc" Version="2.26.150" />
-    <PackageReference Include="System.Text.Json" Version="10.0.16" Condition="$(TargetFramework.Contains('android'))" />
+    <!-- Explicit patched dependency for all restored target frameworks. -->
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Condition="!$(TargetFramework.Contains('android'))">
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="11.0.0" />
