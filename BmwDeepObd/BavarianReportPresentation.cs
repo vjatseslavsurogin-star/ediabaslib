@@ -38,7 +38,7 @@ namespace BmwDeepObd
             bool partial=lines.Skip(1).FirstOrDefault()?.Contains("INCOMPLETE")==true;
             string vin=null,coverage=null,records=null,module=null,variant=null,profile="—";bool details=false;
             string kind=(lines.Skip(1).FirstOrDefault()??"").Replace(" · INCOMPLETE","").Trim().ToLowerInvariant();
-            var measurements=new List<string>();var knownModules=BavarianScanCatalog.AllGroups.Select(BavarianScanCatalog.Module).ToHashSet(StringComparer.Ordinal);
+            var measurements=new List<string>();var knownModules=BavarianScanCatalog.DiscoveryGroups.Select(BavarianScanCatalog.Module).ToHashSet(StringComparer.Ordinal);
             var faults=new List<Fault>();var notes=new List<string>();var row=new Dictionary<string,string>(StringComparer.Ordinal);
             void Flush()
             {
