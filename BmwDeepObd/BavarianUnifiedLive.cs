@@ -198,10 +198,10 @@ namespace BmwDeepObd
                 if(!BavarianUnifiedCatalog.Supports(group,variant)||!VariantMatches(group,variant))throw new IOException("Monitoring profile unavailable");
                 string variantHash=BavarianScanCatalog.IsExtended(group)&&BavarianScanCatalog.TryVariantHash(group,variant,out string hash)?hash:Approved[variant];
                 VerifyFile(variant,variantHash);
-                List<Dictionary<string,string>> Read(string job)
+                List<Dictionary<string,string>> Read(string job,string argument="")
                 {
                     token.ThrowIfCancellationRequested();var now=GetDevice(manager);if(!Ready(manager,now)||now.DeviceName!=endpoint)throw new IOException("Adapter changed");
-                    ExecutePreparedJob(ed,job,string.Empty,token);token.ThrowIfCancellationRequested();
+                    ExecutePreparedJob(ed,job,argument,token);token.ThrowIfCancellationRequested();
                     var raw=ed.ResultSets;if(raw==null||raw.Count<2)throw new IOException("No ECU results");
                     var rows=raw.Skip(1).Select(row=>row.ToDictionary(k=>k.Key,k=>k.Value.OpData is byte[] bytes?Convert.ToHexString(bytes):Convert.ToString(k.Value.OpData,CultureInfo.InvariantCulture))).ToList();
                     if(!BavarianUnifiedCatalog.Successful(rows))throw new IOException("ECU response status unconfirmed");
@@ -219,7 +219,15 @@ namespace BmwDeepObd
                     token.ThrowIfCancellationRequested();var sw=Stopwatch.StartNew();
                     try
                     {
-                        var rows=Read(job.Key);
+                        List<Dictionary<string,string>> rows;
+                        if(job.Key==BavarianBatteryProfile.BlockJob)
+                        {
+                            if(!BavarianBatteryProfile.BlockAllowed(variant,current.Bluetooth))continue;
+                            if(!BavarianBatteryProfile.IbsIdentified(Read("IDENT_IBS")))continue;
+                            rows=Read(BavarianBatteryProfile.BlockJob,BavarianBatteryProfile.BlockArgument);
+                            Log("IBS BLOCK RAW "+string.Join("\n",rows.SelectMany(x=>x.Select(k=>k.Key+": "+k.Value))));
+                        }
+                        else rows=Read(job.Key);
                         foreach(var s in job)
                         {
                             if(s.Field!=null)

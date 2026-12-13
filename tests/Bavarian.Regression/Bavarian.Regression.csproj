@@ -19,5 +19,6 @@
     <Compile Include="../../BmwDeepObd/BavarianPrivacy.cs" Link="BavarianPrivacy.cs" />
     <Compile Include="../../BmwDeepObd/BavarianReportPresentation.cs" Link="BavarianReportPresentation.cs" />
     <Compile Include="../../BmwDeepObd/BavarianUnifiedCatalog.cs" Link="BavarianUnifiedCatalog.cs" />
+    <Compile Include="../../BmwDeepObd/BavarianBatteryProfile.cs" Link="BavarianBatteryProfile.cs" />
   </ItemGroup>
 </Project>

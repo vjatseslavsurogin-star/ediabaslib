@@ -16,6 +16,7 @@ namespace BmwDeepObd
         private const string Temp="deg C|Grad C|Grad Celsius|°C|C";
         private static Signal DdeField(string job,string en,string ru,string units)=>Field(job,Dde,job,"STAT_"+job.Substring(7)+"_WERT","STAT_"+job.Substring(7)+"_EINH",en,ru,units);
         internal static readonly Signal[] All={
+            // Battery data is opt-in in the shared parameter picker; existing default order retained below.
             Old(Dde,"STATUS_MOTORDREHZAHL","Engine speed","Обороты двигателя"),
             Old(Dde,"STATUS_KUEHLMITTELTEMPERATUR","Coolant","Температура ОЖ"),
             Old(Dde,"STATUS_LADEDRUCK_IST","Boost actual (abs.)","Наддув · факт (абс.)"),
@@ -75,7 +76,14 @@ namespace BmwDeepObd
             Bit("HIGH_BEAM_R",Lm,"STATUS_LAMPEN_DEFEKTE","STAT_FL_RECHTS_DEFEKT","Right high beam fault bit","Дальний свет справа · бит ошибки"),
             Bit("BRAKE_LAMP_L",Lm,"STATUS_LAMPEN_DEFEKTE","STAT_BREMSLICHT_LINKS_DEFEKT","Left brake lamp fault bit","Стоп-сигнал слева · бит ошибки"),
             Bit("BRAKE_LAMP_R",Lm,"STATUS_LAMPEN_DEFEKTE","STAT_BREMSLICHT_RECHTS_DEFEKT","Right brake lamp fault bit","Стоп-сигнал справа · бит ошибки"),
-            Bit("BRAKE_LAMP_C",Lm,"STATUS_LAMPEN_DEFEKTE","STAT_BREMSLICHT_MITTE_DEFEKT","Center brake lamp fault bit","Центральный стоп-сигнал · бит ошибки")
+            Bit("BRAKE_LAMP_C",Lm,"STATUS_LAMPEN_DEFEKTE","STAT_BREMSLICHT_MITTE_DEFEKT","Center brake lamp fault bit","Центральный стоп-сигнал · бит ошибки"),
+            Field("IBS_CURRENT",Dde,BavarianBatteryProfile.BlockJob,BavarianBatteryProfile.Current,null,"Battery current · signed ECU value","Ток АКБ · знак ECU","A"),
+            Field("IBS_TEMP",Dde,BavarianBatteryProfile.BlockJob,BavarianBatteryProfile.Temperature,null,"Battery temperature","Температура АКБ",Temp),
+            Field("IBS_VOLTAGE",Dde,BavarianBatteryProfile.BlockJob,BavarianBatteryProfile.Voltage,null,"IBS voltage","Напряжение IBS","V"),
+            Field("BATTERY_SOC",Dde,"STATUS_SYSTEMCHECK_PM_INFO_2","STAT_LADUNGSZUSTAND_AKTUELL_WERT","STAT_LADUNGSZUSTAND_AKTUELL_EINH","Battery state of charge","Заряд АКБ","%",true),
+            Field("BATTERY_CHARGE",Dde,"STATUS_SYSTEMCHECK_PM_INFO_2","STAT_Q_SOC_AKTUELL_WERT","STAT_Q_SOC_AKTUELL_EINH","ECU calculated charge","Расчётный заряд АКБ","Ah",true),
+            Field("BATTERY_CAPACITY",Dde,"STATUS_SYSTEMCHECK_PM_INFO_2","STAT_BATTERIE_KAPAZITAET_WERT","STAT_BATTERIE_KAPAZITAET_EINH","Rated battery capacity · ECU","Номинальная ёмкость АКБ · ECU","Ah",true),
+            Field("BATTERY_SOH_RAW",Dde,"STATUS_SYSTEMCHECK_PM_INFO_2","STAT_SOH_WERT","STAT_SOH_EINH","Signed DDE SOH indicator","SOH · исходный показатель DDE","%")
         };
         internal static string[] Default=>All.Take(10).Select(x=>x.Id).ToArray();
         internal static string Label(string id,bool ru){var s=All.FirstOrDefault(x=>x.Id==id);return s==null?null:ru?s.Ru:s.En;}
@@ -106,6 +114,7 @@ namespace BmwDeepObd
         internal static (double Value,string Unit)? ReadField(Signal s,List<Dictionary<string,string>> rows)
         {
             if(s==null||s.Field==null||!Successful(rows))return null;
+            if(s.Job==BavarianBatteryProfile.BlockJob)return BavarianBatteryProfile.Measured(s.Field,rows);
             string Single(string field)
             {
                 if(field==null)return "";
@@ -114,6 +123,7 @@ namespace BmwDeepObd
             }
             string value=Single(s.Field),unit=Single(s.UnitField);
             if(unit==null||!s.Units.Contains(unit)||!double.TryParse(value,NumberStyles.Float,CultureInfo.InvariantCulture,out double n)||!double.IsFinite(n)||s.NonNegative&&n<0||s.Binary&&n!=0&&n!=1)return null;
+            if(s.Id=="BATTERY_SOC"&&n>100||s.Id=="BATTERY_CHARGE"&&n>1188||s.Id=="BATTERY_CAPACITY"&&(n<1||n>255)||s.Id=="BATTERY_SOH_RAW"&&(n< -100||n>161.12))return null;
             return (n,unit);
         }
     }

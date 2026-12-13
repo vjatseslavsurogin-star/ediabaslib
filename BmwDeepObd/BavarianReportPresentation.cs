@@ -90,6 +90,12 @@ namespace BmwDeepObd
                     ReadValue("SOC: ",T("State of charge","Уровень заряда"),"%",0,100);
                     foreach(var prefix in new[]{"Capacity: ","Ёмкость: "})ReadValue(prefix,T("Nominal capacity","Номинальная ёмкость"),"Ah",1,300);
                     foreach(var prefix in new[]{"DDE voltage: ","Напряжение DDE: "})ReadValue(prefix,T("Voltage · DDE","Напряжение · DDE"),"V",0.1,30);
+                    ReadValue("IBS voltage: ",T("IBS voltage","Напряжение IBS"),"V",6,22.384);
+                    ReadValue("IBS current: ",T("IBS current · signed","Ток IBS · знак ECU"),"A",-200,800.1);
+                    ReadValue("IBS temperature: ",T("Battery temperature","Температура АКБ"),"°C",-50,100);
+                    ReadValue("IBS power: ",T("IBS power · signed","Мощность IBS · знак ECU"),"W",-5000,18000);
+                    ReadValue("STAT_Q_SOC_AKTUELL: ",T("Calculated charge","Расчётный заряд"),"Ah",0,1188);
+                    foreach(var prefix in new[]{"STAT_SOH (raw; interpretation unverified): ","STAT_SOH (исходное; интерпретация не подтверждена): "})ReadValue(prefix,T("SOH raw · not remaining health","SOH · не остаточный ресурс"),"%",-100,161.12);
                 }
                 if(kind=="maintenance cbs"&&line.Contains("RMMI_BOS_")&&line.Contains(" · "))
                 {

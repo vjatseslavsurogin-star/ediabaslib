@@ -215,4 +215,18 @@ Check(!BavarianUnifiedCatalog.ReadField(bit260,new List<Dictionary<string,string
 var missing260=BavarianVehicleSummary.Summarize(null,"DDE","EGS");Check(missing260.Unconfirmed==2&&missing260.Read==0,"missing scan is unknown");
 var summary260=BavarianVehicleSummary.Summarize(new BavarianScanSnapshot{Groups=new[]{new BavarianScanSnapshot.ScanGroup{Module="DDE",Read=true,Comparable=false,States=new Dictionary<string,string>{{"4501","35"},{"4587","33"},{"41AB","32"}}}}},"DDE","EGS");
 Check(summary260.Active==1&&summary260.Stored==1&&summary260.Unconfirmed==2&&summary260.Read==1,"fault summary preserves missing coverage and excludes not occurred");
+var ibs261=new List<Dictionary<string,string>>{new(){{"JOB_STATUS","OKAY"},{"STAT_IBSCD_ibatt_w_mp_WERT","-8.5"},{"STAT_IBSCD_tbatt_mp_WERT","18"},{"STAT_IBSCD_ubatt_w_mp_WERT","12.5"}}};
+Check(BavarianBatteryProfile.Measured(BavarianBatteryProfile.Current,ibs261)?.Value==-8.5,"IBS signed current from exact table");
+Check(BavarianBatteryProfile.Measured(BavarianBatteryProfile.Temperature,ibs261)?.Value==18,"IBS temperature from table");
+Check(BavarianBatteryProfile.Power(ibs261)==-106.25,"signed power from same block");
+Check(BavarianBatteryProfile.BlockAllowed("d50m57e0.prg",false)&&!BavarianBatteryProfile.BlockAllowed("d50m57e0.prg",true)&&!BavarianBatteryProfile.BlockAllowed("d60m57a0.prg",false),"fixed block only exact variant and USB");
+Check(BavarianBatteryProfile.IbsIdentified(new List<Dictionary<string,string>>{new(){{"JOB_STATUS","OKAY"},{"ID_BMW_NR","1234567"}}}),"IBS identity required");
+Check(!BavarianBatteryProfile.IbsIdentified(new List<Dictionary<string,string>>{new(){{"JOB_STATUS","OKAY"},{"ID_BMW_NR","0000000"}}}),"IBS missing part rejected");
+ibs261[0]["STAT_IBSCD_ibatt_w_mp_EINH"]="mA";Check(!BavarianBatteryProfile.Measured(BavarianBatteryProfile.Current,ibs261).HasValue,"wrong IBS current unit rejected");
+ibs261[0].Remove("STAT_IBSCD_ibatt_w_mp_EINH");ibs261.Add(new(){{"STAT_IBSCD_IBATT_W_MP_WERT","12"}});Check(!BavarianBatteryProfile.Measured(BavarianBatteryProfile.Current,ibs261).HasValue,"ambiguous IBS value rejected");ibs261.RemoveAt(1);
+ibs261[0]["JOB_STATUS"]="ERROR";Check(!BavarianBatteryProfile.Power(ibs261).HasValue,"failed status no power");
+var pm261=new List<Dictionary<string,string>>{new(){{"JOB_STATUS","OKAY"},{"STAT_SOH_WERT","-3.744"},{"STAT_SOH_EINH","%"},{"STAT_LADUNGSZUSTAND_AKTUELL_WERT","110"},{"STAT_LADUNGSZUSTAND_AKTUELL_EINH","%"}}};
+Check(BavarianBatteryProfile.RawSoh(pm261)=="-3.744 %","raw signed SOH never converted to remaining life");
+Check(!BavarianUnifiedCatalog.ReadField(BavarianUnifiedCatalog.All.Single(s=>s.Id=="BATTERY_SOC"),pm261).HasValue,"invalid SOC withheld");
+Check(BavarianBatteryProfile.HistoryChanged("1000","1500","km")&&!BavarianBatteryProfile.HistoryChanged("1500","1500","km")&&!BavarianBatteryProfile.HistoryChanged("1500","1000","km")&&!BavarianBatteryProfile.HistoryChanged("1000","1500","mi"),"replacement readback conservative");
 Console.WriteLine($"{count} checks passed.");
