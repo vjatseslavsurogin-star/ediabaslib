@@ -53,7 +53,7 @@ namespace BmwDeepObd
             _lastRenderSnapshot=OverviewSnapshot();
             _tab=Math.Max(0,Math.Min(4,_tab));_gated.Clear();_libraryStatus=null;_connect=null;
             BavarianUi.Shell(this,_tab,_ru,i=>{if(i==_tab)return;if(i==4&&_tab<4)_lastPrimaryTab=_tab;_tab=i;Render();if(i==2&&_ready)OpenFeature("live_vehicle");},out _body);
-            if(_tab==4){var edition=BavarianUi.Text(this,"BAVARIAN DIAGNOSTICS  /  2.6.1",12,true);edition.SetTextColor(BavarianUi.Blue);_body.AddView(edition);}
+            if(_tab==4){var edition=BavarianUi.Text(this,"BAVARIAN DIAGNOSTICS  /  2.6.2",12,true);edition.SetTextColor(BavarianUi.Blue);_body.AddView(edition);}
             string[] titles=_ru?new[]{"Автомобиль","Диагностика","Данные","Сервис","Настройки"}:new[]{"Vehicle","Diagnostics","Live Data","Service","Settings"};
             Text(titles[_tab],30,true,6);
             if(_tab==0)
@@ -118,7 +118,7 @@ namespace BmwDeepObd
                 Route(T("Backup & restore","Резервная копия"),T("Local settings, profile and reports","Локальные настройки, профиль и отчёты"),()=>StartActivity(new Intent(this,typeof(BavarianBackupActivity))),false);
 
                 Route(T("Advanced","Дополнительно"),T("Engineering · display · demo","Инженерные функции · экран · демо"),ShowAdvanced,false);
-                Route(T("About","О приложении"),"Bavarian Diagnostics 2.6.1",()=>new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle("BAVARIAN DIAGNOSTICS").SetMessage("2.6.1\n\n"+_report+"\n\nBased on Deep OBD / EdiabasLib · GPL-3.0").SetPositiveButton("OK",(d,a)=>{}).Show(),false);
+                Route(T("About","О приложении"),"Bavarian Diagnostics 2.6.2",()=>new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle("BAVARIAN DIAGNOSTICS").SetMessage("2.6.2\n\n"+_report+"\n\nBased on Deep OBD / EdiabasLib · GPL-3.0").SetPositiveButton("OK",(d,a)=>{}).Show(),false);
             }
             RefreshStatus();UpdateLibrary();_renderedTab=_tab;if(_scrollByTab.TryGetValue(_tab,out int y)&&_body.Parent is ScrollView scroll)scroll.Post(new Java.Lang.Runnable(()=>scroll.ScrollTo(0,y)));if(animate)BavarianUi.Enter(_body);
         }

@@ -231,4 +231,9 @@ Check(!BavarianUnifiedCatalog.ReadField(BavarianUnifiedCatalog.All.Single(s=>s.I
 Check(BavarianBatteryProfile.HistoryChanged("1000","1500","km")&&!BavarianBatteryProfile.HistoryChanged("1500","1500","km")&&!BavarianBatteryProfile.HistoryChanged("1500","1000","km")&&!BavarianBatteryProfile.HistoryChanged("1000","1500","mi"),"replacement readback conservative");
 var ibsReport261=BavarianReportPresentation.Parse("2026-12-13T20:00:00+02:00\nMaintenance battery\nIBS current: -8.5 A\nIBS voltage: 12.50 V\nIBS temperature: 18.0 °C\nIBS power: -106.3 W\nSTAT_Q_SOC_AKTUELL: 42.5 Ah",true);
 Check(ibsReport261.Measurements.Count==5,"IBS report preserves signed values and charge");
+Check(BavarianBatteryProfile.ExternalHealth("84")==84,"external measured SOH accepted");
+Check(BavarianBatteryProfile.ExternalHealth("84,5")==84.5,"local decimal external SOH");
+Check(BavarianBatteryProfile.ExternalHealth("0")==0&&BavarianBatteryProfile.ExternalHealth("100")==100,"external SOH boundaries");
+Check(!BavarianBatteryProfile.ExternalHealth("-3.744").HasValue&&!BavarianBatteryProfile.ExternalHealth("161.12").HasValue,"signed raw SOH not normalized");
+Check(!BavarianBatteryProfile.ExternalHealth("NaN").HasValue&&!BavarianBatteryProfile.ExternalHealth("1e2").HasValue&&!BavarianBatteryProfile.ExternalHealth("").HasValue,"no malformed health input");
 Console.WriteLine($"{count} checks passed.");

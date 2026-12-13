@@ -53,6 +53,15 @@ namespace BmwDeepObd
             var i=Measured(Current,rows);var u=Measured(Voltage,rows);
             return i.HasValue&&u.HasValue?i.Value.Value*u.Value.Value:null;
         }
+        // Only a manually supplied result of a dedicated external tester may populate
+        // the normalized health gauge on this DDE profile. Do not reinterpret STAT_SOH.
+        internal static double? ExternalHealth(string raw)
+        {
+            if(string.IsNullOrWhiteSpace(raw))return null;
+            string normalized=raw.Trim().Replace(',','.');
+            if(!double.TryParse(normalized,NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out double n)||!double.IsFinite(n)||n<0||n>100)return null;
+            return n;
+        }
         internal static string RawSoh(List<Dictionary<string,string>> rows)
             =>BavarianUnifiedCatalog.Successful(rows)?BavarianDdeReadQuality.AgingRaw(rows):"—";
         internal static string PmValue(List<Dictionary<string,string>> rows,string field,string unit,double min,double max)

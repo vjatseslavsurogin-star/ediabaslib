@@ -196,9 +196,39 @@ namespace BmwDeepObd
                 }
                 string Value(string label)=>result.Cards.FirstOrDefault(x=>x.Label==label).Value??"—";
                 var soc=new LinearLayout(this){Orientation=Orientation.Vertical};soc.Background=BavarianUi.Shape(this,BavarianUi.Surface);soc.SetPadding(Dp(16),Dp(12),Dp(16),Dp(12));
-                var arc=new BavarianSocGauge(this,result.Soc,T("State of charge","Уровень заряда"));soc.AddView(arc,new LinearLayout.LayoutParams(-1,Dp(184)));
-                _maintenanceCards.AddView(soc,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(4)});
-                var labels=new[]{T("Voltage","Напряжение"),T("Capacity","Ёмкость"),T("IBS voltage","Напряжение IBS"),T("IBS current (signed)","Ток IBS (со знаком)"),T("Battery temperature","Температура АКБ"),T("IBS power (signed)","Мощность IBS (со знаком)"),T("SOH raw","SOH · значение ECU"),T("Remaining capacity","Остаточная ёмкость")};
+                // Same visual scale for charge and health; raw signed DDE SOH never drives a health gauge.
+                var gauges=new LinearLayout(this){Orientation=Orientation.Horizontal};
+                soc.SetPadding(Dp(4),Dp(8),Dp(4),Dp(8));
+                soc.AddView(new BavarianSocGauge(this,result.Soc,"SOC"),new LinearLayout.LayoutParams(-1,Dp(132)));
+                soc.AddView(BavarianUi.Text(this,T("Charge · ECU","Заряд · ECU"),12));
+                gauges.AddView(soc,new LinearLayout.LayoutParams(0,-1,1){RightMargin=Dp(4)});
+                var health=new LinearLayout(this){Orientation=Orientation.Vertical};
+                health.SetPadding(Dp(4),Dp(8),Dp(4),Dp(8));health.Background=BavarianUi.Shape(this,BavarianUi.Surface);
+                double? external=null;
+                void ShowHealth()
+                {
+                    health.RemoveAllViews();
+                    health.AddView(new BavarianSocGauge(this,external,"SOH"),new LinearLayout.LayoutParams(-1,Dp(132)));
+                    health.AddView(BavarianUi.Text(this,external.HasValue?T("External test · entered","Тестер · введено вручную"):T("External test required","Нужен внешний тест"),12));
+                }
+                ShowHealth();
+                health.Clickable=true;health.Focusable=true;health.ContentDescription=T("Enter SOH from external battery test","Ввести SOH с внешнего тестера");
+                health.Click+=(s,e)=>{
+                    if(_busy)return;
+                    var field=new EditText(this){Hint="0–100 %",InputType=Android.Text.InputTypes.ClassNumber|Android.Text.InputTypes.NumberFlagDecimal,Text=external?.ToString("0.#",CultureInfo.InvariantCulture)??""};
+                    new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("External SOH result","Результат SOH внешнего тестера"))
+                        .SetMessage(T("Enter only the health percentage measured by a dedicated battery tester on this battery. Not read from ECU. Shown for this view only; cleared when readings are refreshed or the screen is reopened.","Введите только процент здоровья, измеренный отдельным тестером именно этого аккумулятора. Не считывается из ECU. Только для текущего экрана; при обновлении или повторном открытии значение сбрасывается."))
+                        .SetView(field).SetNegativeButton(T("Cancel","Отмена"),(d,a)=>{})
+                        .SetNeutralButton(T("Clear","Очистить"),(d,a)=>{external=null;ShowHealth();})
+                        .SetPositiveButton(T("Apply","Применить"),(d,a)=>{
+                            if(_busy)return;var val=BavarianBatteryProfile.ExternalHealth(field.Text);
+                            if(!val.HasValue){Toast.MakeText(this,T("Enter a percentage from 0 to 100","Введите процент от 0 до 100"),ToastLength.Short).Show();return;}
+                            external=val;ShowHealth();
+                        }).Show();
+                };
+                gauges.AddView(health,new LinearLayout.LayoutParams(0,-1,1));
+                _maintenanceCards.AddView(gauges,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(4)});
+                var labels=new[]{T("Voltage","Напряжение"),T("Capacity","Ёмкость"),T("IBS voltage","Напряжение IBS"),T("IBS current (signed)","Ток IBS (со знаком)"),T("Battery temperature","Температура АКБ"),T("IBS power (signed)","Мощность IBS (со знаком)")};
                 for(int i=0;i<labels.Length;i+=2)
                 {
                     var row=new LinearLayout(this){Orientation=Orientation.Horizontal};
@@ -212,7 +242,7 @@ namespace BmwDeepObd
                     var rows=items.ToArray();if(rows.Length==0)panel.AddView(BavarianUi.Text(this,T("No verified readings","Нет подтверждённых данных"),13));foreach(var item in rows)panel.AddView(BavarianUi.Text(this,item.Label+" · "+BavarianCompactPresentation.Number(item.Value),14),new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(4)});
                     _maintenanceCards.AddView(panel);
                 }
-                _maintenanceCards.AddView(BavarianUi.Text(this,T("SOH is the signed DDE indicator, not a percent of remaining life. Remaining usable capacity requires a validated health measurement. Current sign is shown as returned; direction is not assumed.","SOH — исходный знаковый показатель DDE, не процент остаточного ресурса. Остаточная ёмкость требует подтверждённого измерения. Знак тока показан по ECU, направление пока не подтверждено."),12));
+                _maintenanceCards.AddView(BavarianUi.Text(this,T("Tap SOH to enter a measured external test result. Current sign is as returned by IBS.","Нажмите SOH, чтобы ввести результат внешнего тестера. Знак тока — по IBS."),12));
                 var chargeLabels=new[]{T("Calculated charge","Расчётный заряд"),T("Startability threshold","Граница пуска")};
                 var chargeRow=new LinearLayout(this){Orientation=Orientation.Horizontal};
                 foreach(var label in chargeLabels)chargeRow.AddView(Tile(label,result.BatteryDetails.FirstOrDefault(x=>x.Label==label).Value??"—"),new LinearLayout.LayoutParams(0,-1,1){RightMargin=Dp(4)});
@@ -347,7 +377,7 @@ namespace BmwDeepObd
                             BatteryDetail(T("Calculated charge","Расчётный заряд"),"STAT_Q_SOC_AKTUELL","Ah",0,1188);
                             BatteryDetail(T("Startability threshold","Граница пуска"),"STAT_STARTFAEHIGKEITSGRENZE_AKTUELL","%",0,100);
                             BatteryDetail("SOC FIT (ECU)","STAT_SOC_FIT","%",0,100);
-                            result.BatteryDetails.Add((T("SOH raw (not remaining health)","SOH исходный (не остаточный ресурс)"),BavarianDdeReadQuality.AgingRaw(pm2)));
+                            result.BatteryDetails.Add((T("SOH raw (not remaining health)","SOH исходный (не остаточный ресурс)"),BavarianBatteryProfile.RawSoh(pm2)));
                             for(int day=1;day<=5;day++)
                             {
                                 string suffix="_VOR_"+day+"_TAG";
