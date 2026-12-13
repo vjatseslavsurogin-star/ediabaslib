@@ -172,10 +172,8 @@ namespace BmwDeepObd
             var scoped=_results.Where(m=>m.Records!=null&&(selected==null||m.Module==selected)).ToArray();
             bool Matches(ModuleResult m,Dictionary<string,string> f)=>query.Length==0||(m.Module+" "+m.Variant+" "+Code(f)+" "+Description(m,Code(f),f)+" "+Get(f,"F_ORT_TEXT")+" "+Get(f,"F_SYMPTOM_TEXT")).IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0;
             var records=scoped.SelectMany(m=>m.Records.Where(f=>Matches(m,f))).Where(f=>Code(f)!="").ToList();
-            bool any=scoped.Any(m=>m.Comparable)||records.Count>0;
-            _counts[0].Text=any?records.Count(f=>State(f)=="35").ToString():"—";
-            _counts[1].Text=any?records.Count(f=>State(f)=="33").ToString():"—";
-            _counts[2].Text=any?records.Count(f=>State(f)!="35"&&State(f)!="33"&&State(f)!="32").ToString():"—";
+            var counts=BavarianUsability.FaultCounts(records.Select(State),scoped.Any(m=>m.Comparable));
+            for(int i=0;i<3;i++)_counts[i].Text=counts[i]?.ToString(CultureInfo.InvariantCulture)??"—";
             _summary.Text=T("Read: ","Прочитано: ")+ReadGroupCount+"/"+_planned.Length+" · "+T("Unconfirmed: ","Не подтверждены: ")+(_planned.Length-ReadGroupCount);
             if(_moduleStatus.Checked)foreach(string planned in _planned.Where(p=>(selected==null||p==selected)&&!_results.Any(m=>m.Module==p)))TextLine(_cards,planned+" · "+T("Not checked","Не проверен"),13);
             int shown=0,rendered=0;

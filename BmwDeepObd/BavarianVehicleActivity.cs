@@ -412,7 +412,7 @@ namespace BmwDeepObd
         }
         private string LatestCsv()
         {
-            try {return !string.IsNullOrEmpty(_sessionCsv)&&File.Exists(_sessionCsv)?_sessionCsv:null;}
+            try {return BavarianUsability.SessionCsv(_sessionCsv,File.Exists);}
             catch(IOException){return null;}
         }
         private void ExportCsv()

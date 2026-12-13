@@ -129,4 +129,13 @@ Check(BavarianDdeReadQuality.BatteryValue(batteryRows,"STAT_Q_SOC_AKTUELL","Ah",
 Check(BavarianDdeReadQuality.BatteryValue(batteryRows,"STAT_STARTFAEHIGKEITSGRENZE_AKTUELL","%",0,100)=="30 %","startability threshold");
 Check(BavarianDdeReadQuality.BatteryValue(batteryRows,"STAT_Q_SOC_AKTUELL","%",0,100)=="—","battery unit mismatch");
 Check(BavarianDdeReadQuality.BatteryValue(batteryRows,"ABSENT","%",0,100)=="—","missing battery field");
+Check(BavarianUsability.FaultCounts(new[]{"35","33","32","unknown"},true).SequenceEqual(new int?[]{1,1,1}),"fault counts disjoint, not occurred excluded");
+Check(BavarianUsability.FaultCounts(Array.Empty<string>(),true).SequenceEqual(new int?[]{0,0,0}),"verified zero faults");
+Check(BavarianUsability.FaultCounts(Array.Empty<string>(),false).All(x=>!x.HasValue),"unverified counts unknown");
+Check(BavarianUsability.SessionCsv(null,_=>true)==null,"no fallback to old CSV");
+Check(BavarianUsability.SessionCsv("session.csv",_=>false)==null,"missing session CSV not exported");
+Check(BavarianUsability.SessionCsv("current.csv",p=>p=="current.csv")=="current.csv","exact session CSV");
+var paired=BavarianUsability.SignalGroups(new[]{"STATUS_LADEDRUCK_SOLL","STATUS_MOTORDREHZAHL","STATUS_LADEDRUCK_IST"});
+Check(paired.Length==2&&paired[0].SequenceEqual(new[]{"STATUS_LADEDRUCK_IST","STATUS_LADEDRUCK_SOLL"}),"pressure values grouped in actual-target order");
+Check(BavarianUsability.SignalGroups(new[]{"STATUS_RAILDRUCK_IST"}).Single().Length==1,"single pressure signal preserved");
 Console.WriteLine($"{count} checks passed.");

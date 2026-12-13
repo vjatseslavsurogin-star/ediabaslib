@@ -170,15 +170,17 @@ namespace BmwDeepObd
     internal sealed class BavarianTrend : View
     {
         private readonly List<(double A,double B)> _history=new List<(double,double)>();
+        private BavarianTrend _large;
         private readonly Paint _paint=new Paint(PaintFlags.AntiAlias);
         private readonly string _caption;
         public BavarianTrend(Context context,string caption):base(context){_caption=caption;Clickable=true;ContentDescription=caption;Click+=(s,e)=>ShowLarge();}
-        private void ShowLarge(){var copy=new BavarianTrend(Context,_caption){Clickable=false};copy._history.AddRange(_history);var dialog=new AndroidX.AppCompat.App.AlertDialog.Builder(Context).SetTitle(_caption+" · snapshot").SetView(copy).SetPositiveButton("OK",(d,a)=>{}).Create();dialog.Show();copy.LayoutParameters=new Android.Widget.FrameLayout.LayoutParams(-1,(int)(Resources.DisplayMetrics.HeightPixels*0.65));dialog.Window?.SetLayout(-1,-1);}
-        public void ClearHistory(){_history.Clear();Invalidate();}
+        internal void ShowLarge(){if(_large!=null)return;var copy=new BavarianTrend(Context,_caption){Clickable=false};copy._history.AddRange(_history);_large=copy;var holder=new LinearLayout(Context){Orientation=Orientation.Vertical};holder.AddView(copy,new LinearLayout.LayoutParams(-1,0,1));var dialog=new AndroidX.AppCompat.App.AlertDialog.Builder(Context).SetTitle(_caption).SetView(holder).SetPositiveButton("OK",(d,a)=>{}).Create();dialog.DismissEvent+=(s,e)=>_large=null;dialog.Show();dialog.Window?.SetLayout(-1,-1);}
+        protected override void OnDetachedFromWindow(){_large=null;base.OnDetachedFromWindow();}
+        public void ClearHistory(){_history.Clear();_large?.ClearHistory();Invalidate();}
         public void Append(double? a,double? b)
         {
             if(!a.HasValue||!b.HasValue)return;
-            _history.Add((a.Value,b.Value));if(_history.Count>60)_history.RemoveAt(0);Invalidate();
+            _history.Add((a.Value,b.Value));if(_history.Count>60)_history.RemoveAt(0);_large?.Append(a,b);Invalidate();
         }
         protected override void OnDraw(Canvas canvas)
         {
@@ -320,26 +322,40 @@ namespace BmwDeepObd
             if(_cylinders!=null){_cylinders.Visibility=injectors?ViewStates.Visible:ViewStates.Gone;_cylinders.ClearValues();}
             jobs=jobs.Where(j=>j!=BavarianLiveFrame.InjectorJob).ToArray();
             int columns=Resources.Configuration.Orientation==Android.Content.Res.Orientation.Landscape?3:2;
+            var groups=BavarianUsability.SignalGroups(jobs);
             LinearLayout row=null;
-            for(int i=0;i<jobs.Length;i++)
+            for(int i=0;i<groups.Length;i++)
             {
                 if(i%columns==0)
                 {
                     row=new LinearLayout(Context){Orientation=Orientation.Horizontal};
-                    _tiles.AddView(row,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent,ViewGroup.LayoutParams.WrapContent){TopMargin=Dp(8)});
+                    _tiles.AddView(row,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(8)});
                 }
-                var card=new LinearLayout(Context){Orientation=_displayMode==2?Orientation.Horizontal:Orientation.Vertical};card.SetGravity(GravityFlags.CenterVertical);card.SetPadding(Dp(8),Dp(5),Dp(8),Dp(5));
+                var card=new LinearLayout(Context){Orientation=Orientation.Vertical};card.SetPadding(Dp(10),Dp(8),Dp(10),Dp(8));
                 card.Background=BavarianUi.Shape(Context,BavarianUi.Surface,14);
-                
-                var lp=new LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WrapContent,1);lp.SetMargins(Dp(4),0,Dp(4),0);row.AddView(card,lp);
-                var label=new TextView(Context){Text=BavarianLiveFrame.Label(jobs[i],_ru),TextSize=12};label.SetMinLines(1);label.SetTextColor(BavarianUi.Muted);if(_displayMode==2)card.AddView(label,new LinearLayout.LayoutParams(0,-2,1));else card.AddView(label);
-                var readout=BavarianUi.Text(Context,"—",_displayMode==2?16:21,true);readout.SetTextColor(BavarianUi.White);var reading=new LinearLayout(Context){Orientation=Orientation.Vertical};reading.AddView(readout);var unitLabel=BavarianUi.Text(Context,"",12);reading.AddView(unitLabel);card.AddView(reading);_units[jobs[i]]=unitLabel;
-                _readouts[jobs[i]]=readout;
-                double max=jobs[i] switch {"STATUS_MOTORDREHZAHL"=>5000,"STATUS_TURBINENDREHZAHL"=>5000,"STATUS_LADEDRUCK_IST" or "STATUS_LADEDRUCK_SOLL"=>3000,"STATUS_RAILDRUCK_IST" or "STATUS_RAILDRUCK_SOLL"=>2000,"STATUS_KUEHLMITTELTEMPERATUR" or "STATUS_GETRIEBETEMPERATUR"=>130,"STATUS_UBATT" or "STATUS_BATTERIESPANNUNG"=>16,_=>0};
-                if(_displayMode==0&&max>0){var gauge=new BavarianGauge(Context,max);card.AddView(gauge,new LinearLayout.LayoutParams(-1,Dp(64)));_gauges[jobs[i]]=gauge;}
+                var lp=new LinearLayout.LayoutParams(0,-2,1);lp.SetMargins(Dp(4),0,Dp(4),0);row.AddView(card,lp);
+                var members=groups[i];
+                bool pair=members.Length==2;
+                if(pair)
+                {
+                    bool boost=members[0]=="STATUS_LADEDRUCK_IST";
+                    card.AddView(BavarianUi.Text(Context,boost?(_ru?"Наддув · абс.":"Boost · abs."):(_ru?"Давление рампы":"Rail pressure"),13,true));
+                    var chart=boost?_boost:_rail;
+                    if(chart!=null){card.Clickable=true;card.Focusable=true;card.ContentDescription=(_ru?"Открыть график":"Open graph");card.Background=BavarianUi.TouchSurface(Context,BavarianUi.Surface);card.Click+=(s,e)=>chart.ShowLarge();}
+                }
+                for(int j=0;j<members.Length;j++)
+                {
+                    string job=members[j];
+                    var label=BavarianUi.Text(Context,pair?(j==0?(_ru?"Факт":"Actual"):(_ru?"Цель":"Target")):BavarianLiveFrame.Label(job,_ru),12);
+                    card.AddView(label);
+                    var reading=new LinearLayout(Context){Orientation=Orientation.Horizontal};reading.SetGravity(GravityFlags.Bottom);
+                    var readout=BavarianUi.Text(Context,"—",pair?19:22,true);reading.AddView(readout);
+                    var unitLabel=BavarianUi.Text(Context,"",11);reading.AddView(unitLabel,new LinearLayout.LayoutParams(-2,-2){LeftMargin=Dp(4)});
+                    card.AddView(reading);_units[job]=unitLabel;_readouts[job]=readout;
+                }
             }
-            if(row!=null&&jobs.Length%columns!=0)
-                for(int i=jobs.Length%columns;i<columns;i++)row.AddView(new View(Context),new LinearLayout.LayoutParams(0,1,1));
+            if(row!=null&&groups.Length%columns!=0)
+                for(int i=groups.Length%columns;i<columns;i++)row.AddView(new View(Context),new LinearLayout.LayoutParams(0,1,1));
             _boost?.ClearHistory();_rail?.ClearHistory();
             if(_boost!=null)_boost.Visibility=jobs.Contains("STATUS_LADEDRUCK_IST")&&jobs.Contains("STATUS_LADEDRUCK_SOLL")?ViewStates.Visible:ViewStates.Gone;
             if(_rail!=null)_rail.Visibility=jobs.Contains("STATUS_RAILDRUCK_IST")&&jobs.Contains("STATUS_RAILDRUCK_SOLL")?ViewStates.Visible:ViewStates.Gone;

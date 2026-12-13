@@ -1,0 +1,31 @@
+#if BAVARIAN_USB_BASELINE
+using System;
+using System.Linq;
+using System.Collections.Generic;
+namespace BmwDeepObd
+{
+    internal static class BavarianUsability
+    {
+        internal static int?[] FaultCounts(IEnumerable<string> source,bool comparable)
+        {
+            var states=source.ToArray();
+            if(states.Length==0&&!comparable)return new int?[]{null,null,null};
+            return new int?[]{states.Count(s=>s=="35"),states.Count(s=>s=="33"),states.Count(s=>s!="35"&&s!="33"&&s!="32")};
+        }
+        internal static string SessionCsv(string path,Func<string,bool> exists)=>!string.IsNullOrWhiteSpace(path)&&exists(path)?path:null;
+        internal static string[][] SignalGroups(string[] jobs)
+        {
+            var pairs=new[]{new[]{"STATUS_LADEDRUCK_IST","STATUS_LADEDRUCK_SOLL"},new[]{"STATUS_RAILDRUCK_IST","STATUS_RAILDRUCK_SOLL"}};
+            var used=new HashSet<string>(StringComparer.Ordinal);var groups=new List<string[]>();
+            foreach(string job in jobs)
+            {
+                if(!used.Add(job))continue;
+                var pair=pairs.FirstOrDefault(p=>p.Contains(job)&&p.All(jobs.Contains));
+                if(pair!=null){foreach(string member in pair)used.Add(member);groups.Add(pair);}
+                else groups.Add(new[]{job});
+            }
+            return groups.ToArray();
+        }
+    }
+}
+#endif
