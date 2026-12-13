@@ -92,7 +92,7 @@ jobs:
           dotnet --info
           for ($attempt = 1; $attempt -le 3; $attempt++) {
             Write-Host "Android workload install attempt $attempt of 3"
-            dotnet workload install android --version 11.0.101.1 --skip-manifest-update
+            dotnet workload install android --version 11.0.101.1
             $installExit = $LASTEXITCODE
             if ($installExit -eq 0) { break }
             if ($attempt -eq 3) { exit $installExit }
