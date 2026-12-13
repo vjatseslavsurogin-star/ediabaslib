@@ -172,11 +172,12 @@ namespace BmwDeepObd
         private readonly List<(double A,double B)> _history=new List<(double,double)>();
         private double? _minA,_maxA,_minB,_maxB;
         private BavarianTrend _large;
+        private AndroidX.AppCompat.App.AlertDialog _largeDialog;
         private readonly Paint _paint=new Paint(PaintFlags.AntiAlias);
         private readonly string _caption;
         public BavarianTrend(Context context,string caption):base(context){_caption=caption;Clickable=true;ContentDescription=caption;Click+=(s,e)=>ShowLarge();}
-        internal void ShowLarge(){if(_large!=null)return;var copy=new BavarianTrend(Context,_caption){Clickable=false};copy._history.AddRange(_history);copy._minA=_minA;copy._maxA=_maxA;copy._minB=_minB;copy._maxB=_maxB;_large=copy;var holder=new LinearLayout(Context){Orientation=Orientation.Vertical};holder.AddView(copy,new LinearLayout.LayoutParams(-1,0,1));var dialog=new AndroidX.AppCompat.App.AlertDialog.Builder(Context).SetTitle(_caption).SetView(holder).SetPositiveButton("OK",(d,a)=>{}).Create();dialog.DismissEvent+=(s,e)=>_large=null;dialog.Show();dialog.Window?.SetLayout(-1,-1);}
-        protected override void OnDetachedFromWindow(){_large=null;base.OnDetachedFromWindow();}
+        internal void ShowLarge(){if(_large!=null)return;var copy=new BavarianTrend(Context,_caption){Clickable=false};copy._history.AddRange(_history);copy._minA=_minA;copy._maxA=_maxA;copy._minB=_minB;copy._maxB=_maxB;_large=copy;var holder=new LinearLayout(Context){Orientation=Orientation.Vertical};holder.AddView(copy,new LinearLayout.LayoutParams(-1,0,1));var dialog=new AndroidX.AppCompat.App.AlertDialog.Builder(Context).SetTitle(_caption).SetView(holder).SetPositiveButton("OK",(d,a)=>{}).Create();_largeDialog=dialog;dialog.DismissEvent+=(s,e)=>{_large=null;_largeDialog=null;};dialog.Show();dialog.Window?.SetLayout(-1,-1);}
+        protected override void OnDetachedFromWindow(){var dialog=_largeDialog;_largeDialog=null;_large=null;if(dialog?.IsShowing==true)dialog.Dismiss();base.OnDetachedFromWindow();}
         public void ClearHistory(){_history.Clear();_minA=_maxA=_minB=_maxB=null;_large?.ClearHistory();Invalidate();}
         public void Append(double? a,double? b)
         {
@@ -294,24 +295,6 @@ namespace BmwDeepObd
             canvas.DrawText(_label,center,top+radius*0.88f,_paint);
         }
     }
-    internal sealed class BavarianGauge : View
-    {
-        private readonly double _max;
-        private double? _value;
-        private readonly Paint _paint=new Paint(PaintFlags.AntiAlias);
-        public BavarianGauge(Context c,double max):base(c){_max=max;}
-        public void SetValue(double? value){if(_value==value)return;_value=value;Invalidate();}
-        protected override void OnDraw(Canvas canvas)
-        {
-            base.OnDraw(canvas);float inset=6*Resources.DisplayMetrics.Density;
-            float radius=Math.Min(Width/2f-inset,Height-inset);if(radius<=0)return;
-            var rect=new RectF(Width/2f-radius,inset,Width/2f+radius,inset+radius*2);
-            _paint.SetStyle(Paint.Style.Stroke);_paint.StrokeWidth=5*Resources.DisplayMetrics.Density;_paint.StrokeCap=Paint.Cap.Round;
-            _paint.Color=BavarianUi.Line;canvas.DrawArc(rect,180,180,false,_paint);
-            _paint.StrokeWidth=Resources.DisplayMetrics.Density;for(int i=0;i<=10;i++){double a=Math.PI+i*Math.PI/10;float cx=Width/2f,cy=inset+radius;float r=radius-7*Resources.DisplayMetrics.Density;if(r>0)canvas.DrawLine(cx+(float)Math.Cos(a)*r,cy+(float)Math.Sin(a)*r,cx+(float)Math.Cos(a)*(r-4*Resources.DisplayMetrics.Density),cy+(float)Math.Sin(a)*(r-4*Resources.DisplayMetrics.Density),_paint);} _paint.StrokeWidth=5*Resources.DisplayMetrics.Density;
-            if(_value.HasValue){_paint.Color=BavarianUi.Blue;canvas.DrawArc(rect,180,(float)(180*Math.Clamp(_value.Value/_max,0,1)),false,_paint);}
-        }
-    }
     internal sealed class BavarianLivePanel : LinearLayout
     {
         private readonly bool _ru;
@@ -322,15 +305,12 @@ namespace BmwDeepObd
         private readonly Dictionary<string,TextView> _readouts=new Dictionary<string,TextView>();
         private readonly Dictionary<string,TextView> _units=new Dictionary<string,TextView>();
         private string[] _selection=Array.Empty<string>();
-        private readonly Dictionary<string,BavarianGauge> _gauges=new Dictionary<string,BavarianGauge>();
-        private int _displayMode;
         private readonly bool _gearbox;
         private TextView _slip;
-        public void ToggleGauges(){_displayMode=(_displayMode+1)%3;Context.GetSharedPreferences("bavarian_dashboard",FileCreationMode.Private).Edit().PutInt("display_mode",_displayMode).Apply();ShowSelection(_selection);}
         private int Dp(int n)=>(int)(n*Resources.DisplayMetrics.Density+0.5f);
         public BavarianLivePanel(Context context,bool gearbox):base(context)
         {
-            _ru=BavarianLanguage.IsRussian(context);_gearbox=gearbox;var prefs=context.GetSharedPreferences("bavarian_dashboard",FileCreationMode.Private);_displayMode=1;
+            _ru=BavarianLanguage.IsRussian(context);_gearbox=gearbox;
             Orientation=Orientation.Vertical;
             SetPadding(Dp(0),Dp(10),Dp(0),Dp(10));SetBackgroundColor(BavarianUi.Bg);
             _title=new TextView(context){TextSize=14};_title.SetTextColor(BavarianUi.Blue);AddView(_title);
@@ -350,7 +330,7 @@ namespace BmwDeepObd
         }
         public void ShowSelection(string[] jobs)
         {
-            _selection=jobs.ToArray();_tiles.RemoveAllViews();_readouts.Clear();_units.Clear();_gauges.Clear();
+            _selection=jobs.ToArray();_tiles.RemoveAllViews();_readouts.Clear();_units.Clear();
             if(_slip!=null){_slip.Visibility=jobs.Contains("STATUS_MOTORDREHZAHL")&&jobs.Contains("STATUS_TURBINENDREHZAHL")?ViewStates.Visible:ViewStates.Gone;_slip.Text=_ru?"Разность оборотов: —":"Speed difference: —";}
             bool injectors=jobs.Contains(BavarianLiveFrame.InjectorJob);
             if(_cylinders!=null){_cylinders.Visibility=injectors?ViewStates.Visible:ViewStates.Gone;_cylinders.ClearValues();}
@@ -396,17 +376,17 @@ namespace BmwDeepObd
             _title.Text=_ru?"Ожидание данных":"Waiting for readings";
         }
         public void PrepareSession(string[] jobs){if(!_selection.SequenceEqual(jobs))ShowSelection(jobs);else ResetHistory();}
-        public void ResetHistory(){_cylinders?.ClearValues();foreach(var value in _readouts.Values)value.Text="—";foreach(var u in _units.Values)u.Text="";foreach(var gauge in _gauges.Values)gauge.SetValue(null);if(_slip!=null)_slip.Text=_ru?"Разность оборотов: —":"Speed difference: —";_title.Text=_ru?"Ожидание данных":"Waiting for readings";_boost?.ClearHistory();_rail?.ClearHistory();}
+        public void ResetHistory(){_cylinders?.ClearValues();foreach(var value in _readouts.Values)value.Text="—";foreach(var u in _units.Values)u.Text="";if(_slip!=null)_slip.Text=_ru?"Разность оборотов: —":"Speed difference: —";_title.Text=_ru?"Ожидание данных":"Waiting for readings";_boost?.ClearHistory();_rail?.ClearHistory();}
         public void MarkStopped(bool retain=true){if(!retain)ResetHistory();_title.Text=retain?(_ru?"Остановлено · последние показания":"Stopped · last readings"):(_ru?"Остановлено · данные недоступны":"Stopped · readings unavailable");}
         public void UpdateFrame(BavarianLiveFrame frame)
         {
             if(_selection.Length==0)ShowSelection(frame.Samples.Select(s=>s.Job).ToArray());
-            foreach(var pair in _readouts.Where(x=>!frame.Samples.Any(s=>s.Job==x.Key))){pair.Value.Text="—";if(_units.TryGetValue(pair.Key,out var unit))unit.Text="";if(_gauges.TryGetValue(pair.Key,out var gauge))gauge.SetValue(null);}
+            var seen=new HashSet<string>(frame.Samples.Select(s=>s.Job),StringComparer.Ordinal);
+            foreach(var pair in _readouts.Where(x=>!seen.Contains(x.Key))){if(pair.Value.Text!="—")pair.Value.Text="—";if(_units.TryGetValue(pair.Key,out var unit)&&unit.Text!="")unit.Text="";}
             _title.Text=(frame.Demo?"DEMO · simulated":"ECU · "+frame.Variant)+" · "+frame.ElapsedSeconds.ToString("0.0",CultureInfo.InvariantCulture)+" s";
             foreach(var s in frame.Samples)
             {
                 if(!_readouts.TryGetValue(s.Job,out var value))continue;
-                if(_gauges.TryGetValue(s.Job,out var gauge))gauge.SetValue(s.Value);
                 string unit=s.Unit=="deg C"||s.Unit=="Grad C"?"°C":s.Unit=="hPa"?"mbar":s.Unit;
                 string fmt=s.Job=="STATUS_MOTORDREHZAHL"||s.Job=="STATUS_ISTGANG"?"0":s.Unit=="V"?"0.00":"0.0";
                 string next=string.IsNullOrWhiteSpace(s.StateText)?s.Value.ToString(fmt,CultureInfo.InvariantCulture):s.StateText.Trim();if(value.Text!=next)value.Text=next;
@@ -509,6 +489,7 @@ namespace BmwDeepObd
         }
         private void StopDemo(){_running=false;if(_tick!=null)_handler.RemoveCallbacks(_tick);_csv?.Dispose();_csv=null;_panel?.MarkStopped();if(_status!=null)_status.Text=DT("DEMO stopped","DEMO остановлен");}
         protected override void OnStop(){StopDemo();base.OnStop();}
+        protected override void OnDestroy(){if(_tick!=null){_handler?.RemoveCallbacks(_tick);_tick.Dispose();_tick=null;}base.OnDestroy();}
         protected override void OnActivityResult(int requestCode,Result resultCode,Intent data)
         {
             base.OnActivityResult(requestCode,resultCode,data);

@@ -6,8 +6,8 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <ApplicationId>org.bavarian.diagnostics</ApplicationId>
-    <ApplicationVersion>655</ApplicationVersion>
-    <ApplicationDisplayVersion>2.5.5</ApplicationDisplayVersion>
+    <ApplicationVersion>656</ApplicationVersion>
+    <ApplicationDisplayVersion>2.5.6</ApplicationDisplayVersion>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <FileVersion>1.0.0.0</FileVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
@@ -174,8 +174,6 @@
     <Message Importance="high" Text="AndroidSigningKeyStore: $(AndroidSigningKeyStore)" />
     <Message Importance="high" Text="AndroidSigningKeyAlias: $(AndroidSigningKeyAlias)" />
     <!--
-    <Message Importance="high" Text="AndroidSigningStorePass: $(AndroidSigningStorePass)" />
-    <Message Importance="high" Text="AndroidSigningKeyPass: $(AndroidSigningKeyPass)" />
     -->
   </Target>
   <Import Project="BmwDeepObd.local.props" Condition="Exists('BmwDeepObd.local.props')" />

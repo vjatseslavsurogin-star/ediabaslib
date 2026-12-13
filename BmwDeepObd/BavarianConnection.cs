@@ -77,7 +77,7 @@ namespace BmwDeepObd
                 {
                     var path=LogPath(c);
                     var lines=File.Exists(path)?File.ReadLines(path):Array.Empty<string>();
-                    string safe=(message??"").Replace("\r"," ").Replace("\n"," ");
+                    string safe=BavarianPrivacy.Redact(message).Replace("\r"," ").Replace("\n"," ");
                     var events=BavarianPresentationLimits.RecentConnectionEvents(lines.Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture)+" "+safe));
                     ReplaceLog(path,events);
                 }
@@ -93,7 +93,7 @@ namespace BmwDeepObd
                     var path=LogPath(c);
                     if(!File.Exists(path))return "—";
                     var lines=File.ReadAllLines(path);
-                    var events=BavarianPresentationLimits.RecentConnectionEvents(lines);
+                    var events=BavarianPresentationLimits.RecentConnectionEvents(lines.Select(BavarianPrivacy.Redact));
                     if(lines.Length!=events.Length)ReplaceLog(path,events);
                     return events.Length==0?"—":string.Join("\n",events.Reverse());
                 }

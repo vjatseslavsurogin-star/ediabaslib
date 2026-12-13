@@ -162,4 +162,16 @@ Check(BavarianUsability.ServiceName("Engine oil")== "Engine oil","CBS label with
 Check(BavarianUsability.SocSweep(76)==136.8,"SOC arc 76 percent");
 Check(BavarianUsability.SocSweep(0)==0&&BavarianUsability.SocSweep(100)==180,"SOC arc endpoints");
 Check(!BavarianUsability.SocSweep(null).HasValue&&!BavarianUsability.SocSweep(-1).HasValue&&!BavarianUsability.SocSweep(101).HasValue&&!BavarianUsability.SocSweep(double.NaN).HasValue,"invalid SOC never drawn");
+Check(BavarianUsability.CanOfferClear(false,true,false,true,false,null),"DDE clear offer");
+Check(BavarianUsability.CanOfferClear(false,true,false,true,true,new[]{"d_egs.grp"}),"scoped EGS clear offer");
+Check(!BavarianUsability.CanOfferClear(false,true,false,false,true,null),"EGS without DDE never offered");
+Check(!BavarianUsability.CanOfferClear(false,true,true,true,true,null),"Bluetooth clear blocked");
+Check(!BavarianUsability.CanOfferClear(true,true,false,true,true,null),"busy clear blocked");
+Check(!BavarianUsability.CanOfferClear(false,false,false,true,true,null),"disconnected clear blocked");
+Check(!BavarianUsability.CanOfferClear(false,true,false,true,true,new[]{"d_kombi.grp"}),"unrelated scope clear blocked");
+Check(BavarianPrivacy.Redact("VIN: WBAAA12345BC67890").Contains("[VIN redacted]"),"VIN redacted");
+Check(BavarianPrivacy.Redact("adapter AA:BB:CC:DD:EE:FF").Contains("[MAC redacted]"),"MAC redacted");
+Check(BavarianPrivacy.Redact("password: sample-test-value")=="password: [redacted]","password redacted");
+Check(BavarianPrivacy.Redact("DDE 4501 12.48 V")=="DDE 4501 12.48 V","diagnostic readings preserved");
+Check(BavarianPrivacy.Redact(null)=="","null log handled");
 Console.WriteLine($"{count} checks passed.");

@@ -1,0 +1,12 @@
+# Bavarian Diagnostics 2.5.6 engineering audit
+
+Base: successful 2.5.5 commit 869efa2079335c8bcb5fd28a9418ca6fb690dc5f, run 49097682761.
+
+- CI pins SDK and workload set from successful baseline; cache public NuGet packages only, disable advertising workload updates, tests-only manual option, skip APK recompression. Windows MSI workload installation is not bypassed by copying incomplete dotnet folders; first cache miss and subsequent warm build must be measured. No key material or ECU assets in cache.
+- Removed dead home system grid and unused routes, legacy CBS renderer, unused Live Data gauge toggle and gauge state, hidden standalone DDE/EGS clear buttons and handler. Unified clear retains scoped targeting, DDE identity prerequisite, USB-only and existing write checks. Clear is not reported confirmed after an exception.
+- Extracted scan operations, diagnostic storage, fault operations, and ECU requests to partial-class files; shared transport setup and argument reset/cancellation. Command allowlists, hash checks, locks, identity validation, readbacks and arguments remain at call sites. Not a full service-layer rewrite.
+- Ordinary rolling logs mask VIN-shaped strings, MAC addresses and selected secret fields; explicit local test ZIP still holds raw responses and requires consent before export. Saved vehicle history, CSV and ECU backup remain local. Redaction is best effort, not anonymization.
+- Live Data uses a set of sample keys, skips redundant unavailable-value writes, releases graph dialogs when detached, clears activity polling callbacks and avoids repeated window flags.
+- Dependency audit: upstream BmwRpcCoding, BmwRpcForegroundService, VagCoding/Adaption, CarAppService, XmlTool, ActivityCommon and associated resources still compile as part of BmwDeepObd. Do not remove linked VAG readers, Psdz client, Car App, WebKit, scripting, bindings or unpacker purely because the normal Bavarian launcher does not expose them. A separate dependency/manifest reachability audit and Android integration test are required before pruning them. Upgrade Android Psdz transitive System.Text.Json to 10.0.16 (GHSA-jhxf-6qff-p2jg and GHSA-mr7c-36pq-2g89); keep other targets unchanged.
+- Remove signing password messages from project. Private packaging stays outside CI. No write command expanded. CBS remains experimental and requires real ECU verification.
+- Regression tests cover clear offer gates and best-effort log masking. Build/physical tests required; no diagnostic test result is implied by compilation.

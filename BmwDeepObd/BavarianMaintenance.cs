@@ -135,15 +135,6 @@ namespace BmwDeepObd
             public readonly List<(string Label,string Value)> IbsCounters=new List<(string,string)>();
             public readonly List<(string Label,string Value)> Cards=new List<(string,string)>();
         }
-        private string CbsSymbol(string label)
-        {
-            string key=label.ToLowerInvariant();
-            if(key.Contains("oil")||key.Contains("масл"))return "◉";
-            if(key.Contains("brake")||key.Contains("тормоз"))return "⊙";
-            if(key.Contains("inspection")||key.Contains("осмотр"))return "✓";
-            if(key.Contains("filter")||key.Contains("фильтр"))return "▤";
-            return "◇";
-        }
         private void RenderMaintenancePlaceholder()
         {
             if(_maintenanceCards==null)return;
@@ -234,19 +225,9 @@ namespace BmwDeepObd
             {
                 var card=new LinearLayout(this){Orientation=Orientation.Vertical};card.Background=BavarianUi.Shape(this,BavarianUi.Surface);
                 card.SetPadding(Dp(10),Dp(6),Dp(10),Dp(6));
-                string shown=_maintenanceMode=="cbs"?BavarianCompactPresentation.Cbs(item.Value,_ru):BavarianCompactPresentation.Number(item.Value);
-                var caption=BavarianUi.Text(this,(_maintenanceMode=="cbs"?CbsSymbol(item.Label)+"  ":"")+item.Label,14,true);card.AddView(caption);
+                string shown=BavarianCompactPresentation.Number(item.Value);
+                var caption=BavarianUi.Text(this,item.Label,14,true);card.AddView(caption);
                 var reading=BavarianUi.Text(this,shown,15,true);
-                if(_maintenanceMode=="cbs")
-                {
-                    bool overdue=shown.StartsWith(T("Overdue","Просрочено"),StringComparison.Ordinal);
-                    bool remaining=shown.StartsWith(T("Remaining","Остаток"),StringComparison.Ordinal);reading.SetTextColor(overdue?BavarianUi.Danger:remaining?BavarianUi.Green:BavarianUi.White);
-                    card.Background=BavarianUi.TouchSurface(this,BavarianUi.Surface);
-                    card.Clickable=true;card.Focusable=true;
-                    var matches=result.CbsPositions.Where(x=>CbsCardLabel(x)==item.Label).ToArray();
-                    var position=matches.Length==1?matches[0]:null;
-                    card.Click+=(s,e)=>ShowCbsDetails(item.Label,item.Value,position);
-                }
                 card.AddView(reading);_maintenanceCards.AddView(card,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(4)});
             }
         }
@@ -270,7 +251,7 @@ namespace BmwDeepObd
                         if(!Groups.TryGetValue(group,out var hash)&&!BavarianScanCatalog.TryGroupHash(group,out hash))throw new IOException("Group not approved");
                         VerifyFile(group,hash);VerifyFile("t_grtb.prg","7b564434408d5256606d26b0f57b50739b7e029ef3cef967748a08eb05717791");
                         using var ed=new EdiabasNet();ed.SetConfigProperty("EcuPath",Root);ed.AbortJobFunc=()=>token.IsCancellationRequested;
-                        var transport=new EdInterfaceObd();ed.EdInterfaceClass=transport;BavarianConnection.Configure(this,manager,current,transport);
+                        var transport=CreateTransport(ed,manager,current);
                         using var reg=token.Register(()=>transport.TransmitCancel(true));
                         ed.ResolveSgbdFile(group);token.ThrowIfCancellationRequested();
                         string variant=ed.SgbdFileName?.ToLowerInvariant()??"";
@@ -279,8 +260,7 @@ namespace BmwDeepObd
                         lines.Add(BavarianScanCatalog.Module(group)+" · "+variant);
                         List<Dictionary<string,string>> Read(string job,bool requireStatus=true,string argument="")
                         {
-                            token.ThrowIfCancellationRequested();ed.ArgString=argument;ed.ArgBinaryStd=null;ed.ResultsRequests=string.Empty;
-                            ed.ExecuteJob(job);token.ThrowIfCancellationRequested();
+                            ExecutePreparedJob(ed,job,argument,token);token.ThrowIfCancellationRequested();
                             var sets=ed.ResultSets;if(sets==null||sets.Count<2)throw new IOException("No ECU results: "+job);
                             var rows=sets.Skip(1).Select(r=>r.ToDictionary(k=>k.Key,k=>k.Value.OpData is byte[] bytes?Convert.ToHexString(bytes):Convert.ToString(k.Value.OpData,CultureInfo.InvariantCulture))).ToList();
                             var statuses=rows.Where(r=>r.ContainsKey("JOB_STATUS")).Select(r=>r["JOB_STATUS"]).ToArray();

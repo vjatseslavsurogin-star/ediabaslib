@@ -2,11 +2,15 @@ name: Bavarian Android build
 
 on:
   push:
-    branches: [bavarian-diagnostics, bavarian-diagnostics-2.4.10, bavarian-diagnostics-2.5, bavarian-diagnostics-2.5.1, bavarian-diagnostics-2.5.2, bavarian-diagnostics-2.5.3, bavarian-diagnostics-2.5.4, bavarian-diagnostics-2.5.5]
+    branches: [bavarian-diagnostics, bavarian-diagnostics-2.4.10, bavarian-diagnostics-2.5, bavarian-diagnostics-2.5.1, bavarian-diagnostics-2.5.2, bavarian-diagnostics-2.5.3, bavarian-diagnostics-2.5.4, bavarian-diagnostics-2.5.5, bavarian-diagnostics-2.5.6]
   workflow_dispatch:
     inputs:
       universal:
         description: 'Build Universal instead of Personal ARM64'
+        type: boolean
+        default: false
+      tests_only:
+        description: 'Run regression checks only (no APK)'
         type: boolean
         default: false
 
@@ -21,6 +25,7 @@ jobs:
   baseline:
     env:
       BAVARIAN_VARIANT: ${{ inputs.universal && 'universal' || 'arm64' }}
+      DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 'true'
     runs-on: windows-2025
     timeout-minutes: 45
     defaults:
@@ -59,8 +64,16 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '11.0.x'
-          dotnet-quality: preview
+          dotnet-version: '11.0.100-rc.3.26522.148'
+
+      - name: Restore NuGet cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-11.0.100-rc.3.26522.148-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', '**/Directory.Packages.props', '**/NuGet.Config') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-11.0.100-rc.3.26522.148-
+
 
       - name: Run Bavarian regression checks
         run: |
@@ -68,17 +81,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - uses: actions/setup-java@v4
+        if: ${{ !inputs.tests_only }}
         with:
           distribution: microsoft
           java-version: '21'
 
       - name: Install Android workload
+        if: ${{ !inputs.tests_only }}
         run: |
           dotnet --info
-          dotnet workload install android
+          dotnet workload install android --version 11.0.101.1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Resolve Android SDK dependencies
+        if: ${{ !inputs.tests_only }}
         run: |
           for ($attempt = 1; $attempt -le 3; $attempt++) {
             Write-Host "Android SDK install attempt $attempt of 3"
@@ -90,6 +106,7 @@ jobs:
           }
 
       - name: Build APK
+        if: ${{ !inputs.tests_only }}
         run: |
           $abiArgs = @()
           if ($env:BAVARIAN_VARIANT -eq 'arm64') {
@@ -112,19 +129,23 @@ jobs:
           Get-FileHash artifacts/*.apk -Algorithm SHA256 | Format-Table | Out-String | Out-File artifacts/SHA256.txt
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.tests_only }}
         with:
-          name: bavarian-v255-${{ env.BAVARIAN_VARIANT }}-template-apk
+          compression-level: 0
+          name: bavarian-v256-${{ env.BAVARIAN_VARIANT }}-template-apk
           path: artifacts/
           if-no-files-found: error
           retention-days: 7
 
       - name: Collect APK signing utility for private packaging
+        if: ${{ !inputs.tests_only }}
         run: |
           $jar = Get-ChildItem (Join-Path $env:ANDROID_HOME 'build-tools') -Recurse -Filter apksigner.jar | Sort-Object FullName -Descending | Select-Object -First 1
           if (-not $jar) { throw 'Android apksigner.jar not found' }
           New-Item -ItemType Directory -Force private-tools | Out-Null
           Copy-Item $jar.FullName private-tools/apksigner.jar
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.tests_only }}
         with:
           name: android-apk-signing-tool
           path: private-tools/apksigner.jar

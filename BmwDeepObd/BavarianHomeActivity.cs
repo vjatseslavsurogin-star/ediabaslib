@@ -42,6 +42,7 @@ namespace BmwDeepObd
         protected override void OnSaveInstanceState(Bundle state){state.PutInt("tab",_tab);state.PutString("system",_system);state.PutInt("system_page",_systemPage);base.OnSaveInstanceState(state);}
         protected override void OnResume(){base.OnResume();_opening=false;if(_returning&&(_tab==0||_tab==1)&&_lastRenderSnapshot!=OverviewSnapshot())Render(false);_returning=false;RefreshStatus();if(_poll!=null){_handler.RemoveCallbacks(_poll);_handler.PostDelayed(_poll,1000);}}
         protected override void OnPause(){_returning=true;if(_poll!=null)_handler.RemoveCallbacks(_poll);base.OnPause();}
+        protected override void OnDestroy(){if(_poll!=null){_handler?.RemoveCallbacks(_poll);_poll.Dispose();_poll=null;}base.OnDestroy();}
         private string OverviewSnapshot(){var p=GetSharedPreferences("bavarian_overview",FileCreationMode.Private);return string.Join("|",p.All.OrderBy(k=>k.Key).Select(k=>k.Key+"="+k.Value));}
         private readonly Dictionary<int,int> _scrollByTab=new Dictionary<int,int>();
         private int _renderedTab=-1;
@@ -51,7 +52,7 @@ namespace BmwDeepObd
             _lastRenderSnapshot=OverviewSnapshot();
             _tab=Math.Max(0,Math.Min(4,_tab));_gated.Clear();_libraryStatus=null;_connect=null;
             BavarianUi.Shell(this,_tab,_ru,i=>{if(i!=_tab||_system!=""){_tab=i;_system="";_systemPage=0;Render();}},out _body);
-            if(_tab==4){var edition=BavarianUi.Text(this,"BAVARIAN DIAGNOSTICS  /  2.5.5",12,true);edition.SetTextColor(BavarianUi.Blue);_body.AddView(edition);}
+            if(_tab==4){var edition=BavarianUi.Text(this,"BAVARIAN DIAGNOSTICS  /  2.5.6",12,true);edition.SetTextColor(BavarianUi.Blue);_body.AddView(edition);}
             string[] titles=_ru?new[]{"Автомобиль","Диагностика","Параметры","Сервис","Настройки"}:new[]{"Vehicle","Diagnostics","Live Data","Service","Settings"};
             Text(_tab==1&&_system!=""?SystemName(_system):titles[_tab],32,true,6);
             if(_tab==0)
@@ -136,24 +137,6 @@ namespace BmwDeepObd
             }
             RefreshStatus();UpdateLibrary();_renderedTab=_tab;if(_scrollByTab.TryGetValue(_tab,out int y)&&_body.Parent is ScrollView scroll)scroll.Post(new Java.Lang.Runnable(()=>scroll.ScrollTo(0,y)));if(animate)BavarianUi.Enter(_body);
         }
-        private void SystemGrid()
-        {
-            string[] ids={"engine","gearbox","power","chassis","climate","body"};
-            int columns=Resources.Configuration.Orientation==Android.Content.Res.Orientation.Landscape?3:2;
-            LinearLayout row=null;
-            for(int i=0;i<ids.Length;i++)
-            {
-                string id=ids[i];
-                if(i%columns==0){row=new LinearLayout(this){Orientation=Orientation.Horizontal};_body.AddView(row,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(4)});}
-                var card=new LinearLayout(this){Orientation=Orientation.Vertical};
-                card.SetPadding(Dp(12),Dp(12),Dp(12),Dp(12));card.Background=BavarianUi.TouchSurface(this,BavarianUi.Surface,14);
-                var code=BavarianUi.Text(this,id switch {"engine"=>"DDE","gearbox"=>"EGS","power"=>"IBS","chassis"=>"DSC","climate"=>"IHKA",_=>"CAS / LM"},13,true);code.SetTextColor(BavarianUi.Blue);card.AddView(code);
-                var title=BavarianUi.Text(this,SystemName(id),15,true);title.SetMinLines(2);card.AddView(title);
-                card.Clickable=true;card.Focusable=true;card.ContentDescription=SystemName(id)+". "+SystemSubtitle(id);
-                card.Click+=(s,e)=>{BavarianUi.Feedback(card);_tab=1;_system=id;_systemPage=0;Render();};
-                row.AddView(card,new LinearLayout.LayoutParams(0,-2,1){RightMargin=Dp(4)});
-            }
-        }
         private void AppearanceToggle(string key,string label,bool fallback)
         {
             var p=GetSharedPreferences("bavarian_home",FileCreationMode.Private);
@@ -164,15 +147,6 @@ namespace BmwDeepObd
         {
             "engine"=>T("Engine","Двигатель"),"gearbox"=>T("Transmission","Трансмиссия"),"power"=>T("Power supply","Электропитание"),
             "chassis"=>T("Chassis","Шасси"),"climate"=>T("Climate","Климат"),_=>T("Body & electronics","Кузов и электроника")
-        };
-        private string SystemSubtitle(string id)=>id switch
-        {
-            "engine"=>T("DDE · faults, sensors, injectors","DDE · ошибки, параметры, форсунки"),
-            "gearbox"=>T("EGS · faults, live data, adaptations","EGS · ошибки, данные, адаптации"),
-            "power"=>T("IBS · battery history and charge","IBS · история АКБ и заряд"),
-            "chassis"=>T("DSC · fault memory","DSC · память ошибок"),
-            "climate"=>T("IHKA · fault memory","IHKA · память ошибок"),
-            _=>T("CAS, KOMBI, LM, CCC, PDC","CAS, KOMBI, LM, CCC, PDC")
         };
         private (string Id,string Title,string Sub)[] Features()=>new[]{
             ("health",T("Service overview","Обзор обслуживания"),T("Read service data","Чтение сервисных данных")),
@@ -274,16 +248,7 @@ namespace BmwDeepObd
                 else{var key=new[]{"fullscreen","animations","metrics"}[a.Which-6];var prefs=GetSharedPreferences("bavarian_home",FileCreationMode.Private);prefs.Edit().PutBoolean(key,!prefs.GetBoolean(key,key=="metrics"||key=="animations")).Apply();Render(false);}
             }).Show();
         }
-        private void ShowEquipment()=>ChooseFeature(T("ECU modules","Блоки ECU"),new[]{"discovery","ecu_info"});
-        private void ShowEngineData()=>ChooseFeature(T("Engine Live Data","Параметры двигателя"),new[]{"live_engine","injectors"});
         private void ShowReports()=>OpenFeature("pdf");
-        private void ChooseFeature(string title,string[] ids)
-        {
-            var features=ids.Select(id=>Features().First(f=>f.Id==id)).ToArray();
-            new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(title)
-                .SetItems(features.Select(f=>f.Title+" · "+f.Sub).ToArray(),(d,a)=>OpenFeature(features[a.Which].Id))
-                .SetNegativeButton(T("Cancel","Отмена"),(d,a)=>{}).Show();
-        }
         private void SearchFunctions()
         {
             var input=new EditText(this){Hint=T("Search by name or ECU","Название или ECU")};input.SetSingleLine(true);
