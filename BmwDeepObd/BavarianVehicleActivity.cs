@@ -251,7 +251,7 @@ namespace BmwDeepObd
         protected override void OnResume(){base.OnResume();_visible=true;if(_state!=null)Refresh();if(_poll!=null){_handler.RemoveCallbacks(_poll);_handler.PostDelayed(_poll,1000);}
             if(_autoScanPending){_autoScanPending=false;Intent?.RemoveExtra("bavarian_autostart");_handler.Post(new Java.Lang.Runnable(async()=>{if(_visible&&!IsFinishing&&!IsDestroyed&&!_busy)await ScanFaultsAsync();}));}
         }
-        protected override void OnStop(){InvalidateCbs();_maintenanceIdentity=null;_maintenanceReadAt=0;_visible=false;_scanIdentities.Clear();if(_poll!=null)_handler.RemoveCallbacks(_poll);_cancel?.Cancel();ResetIdentity();base.OnStop();}
+        protected override void OnStop(){Window.ClearFlags(WindowManagerFlags.KeepScreenOn);InvalidateCbs();_maintenanceIdentity=null;_maintenanceReadAt=0;_visible=false;_scanIdentities.Clear();if(_poll!=null)_handler.RemoveCallbacks(_poll);_cancel?.Cancel();ResetIdentity();base.OnStop();}
         private void ResetIdentity(){bool had=_identified!=null;_identified=null;_deviceName=null;_fingerprint=null;_resolved=null;if(had&&_detected!=null)_detected.Text=T("ECU not currently verified.","Блок сейчас не подтверждён.");if(_confirm!=null&&_confirm.Checked)_confirm.Checked=false;}
         private static readonly object LogLock=new object();
         private void Log(string message)
@@ -307,6 +307,7 @@ namespace BmwDeepObd
         private string Selected=>_group??_variant?.SelectedItem?.ToString();
         private void Refresh()
         {
+            UpdateDiagnosticScreenPower();
             if(_discovery){RefreshDiscovery();return;}
             RefreshTestExportButton();
             if(_busyIndicator!=null)_busyIndicator.Visibility=_busy?ViewStates.Visible:ViewStates.Gone;
@@ -363,6 +364,7 @@ namespace BmwDeepObd
             _csv.Enabled=!_busy&&AutoMode&&LatestCsv()!=null;
             _stats.Text="Jobs: "+_ok+" OK / "+_failed+" failed (this screen)";
         }
+        private void UpdateDiagnosticScreenPower(){if(_visible&&_busy&&GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetBoolean("keep_awake",true))Window.AddFlags(WindowManagerFlags.KeepScreenOn);else Window.ClearFlags(WindowManagerFlags.KeepScreenOn);}
         private void ShowFaultActions()
         {
             if(_busy)return;
@@ -382,7 +384,7 @@ namespace BmwDeepObd
             }
             AddTestExport(labels,actions);
             labels.Add(T("Share developer report","Поделиться инженерным отчётом"));actions.Add(ShareReport);
-            new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Actions","Действия")).SetItems(labels.ToArray(),(d,a)=>actions[a.Which]()).Show();
+            BavarianUi.Sheet(this,T("Actions","Действия"),labels.ToArray(),i=>actions[i](),_ru);
         }
         private void ShowLiveActions()
         {
@@ -390,7 +392,7 @@ namespace BmwDeepObd
             if(LatestCsv()!=null){labels.Add(T("Export this session CSV","Экспорт CSV этой сессии"));actions.Add(ExportCsv);}
             AddTestExport(labels,actions);
             labels.Add(T("Developer report","Инженерный отчёт"));actions.Add(ShareReport);
-            new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Export","Экспорт")).SetItems(labels.ToArray(),(d,a)=>actions[a.Which]()).Show();
+            BavarianUi.Sheet(this,T("Export","Экспорт"),labels.ToArray(),i=>actions[i](),_ru);
         }
         private void UpdateSelectionLabel()
         {

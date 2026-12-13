@@ -44,14 +44,14 @@ namespace BmwDeepObd
         }
         internal static void Feedback(View v)
         {
-            // Haptics removed from the normal UI; no forced vibrator fallback.
+            if(v.Context.GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetBoolean("haptics",false))v.PerformHapticFeedback(FeedbackConstants.VirtualKey);
         }
         internal static int Dp(Context c,int n)=>(int)(n*c.Resources.DisplayMetrics.Density+0.5f);
         internal static GradientDrawable Shape(Context c,Color color,int radius=20)
         {
             var s=new GradientDrawable();s.SetColor(color);s.SetCornerRadius(Dp(c,radius));return s;
         }
-        internal static bool Animations(Context c)=>c.GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetBoolean("animations",false)&&(!OperatingSystem.IsAndroidVersionAtLeast(26)||Android.Animation.ValueAnimator.AreAnimatorsEnabled());
+        internal static bool Animations(Context c)=>c.GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetBoolean("animations",true)&&(!OperatingSystem.IsAndroidVersionAtLeast(26)||Android.Animation.ValueAnimator.AreAnimatorsEnabled());
         internal static Drawable TouchSurface(Context c,Color color,int radius=18)
         {
             return new RippleDrawable(ColorStateList.ValueOf(Color.ParseColor("#30DCA251")),Shape(c,color,radius),Shape(c,Color.White,radius));
@@ -59,8 +59,8 @@ namespace BmwDeepObd
         internal static void Enter(View view)
         {
             if(!Animations(view.Context))return;
-            view.Animate().Cancel();view.Alpha=0.80f;view.TranslationY=Dp(view.Context,5);
-            view.Animate().Alpha(1f).TranslationY(0f).SetDuration(150).Start();
+            view.Animate().Cancel();view.Alpha=0.90f;view.TranslationY=Dp(view.Context,4);
+            view.Animate().Alpha(1f).TranslationY(0f).SetDuration(180).Start();
         }
         private static readonly Lazy<Typeface> BodyTypeface=new Lazy<Typeface>(()=>Typeface.Create("sans-serif",TypefaceStyle.Normal));
         private static readonly Lazy<Typeface> TitleTypeface=new Lazy<Typeface>(()=>Typeface.Create("sans-serif-medium",TypefaceStyle.Normal));
@@ -120,13 +120,29 @@ namespace BmwDeepObd
         internal static void PinControls(LinearLayout body,params Button[] buttons)
         {
             if(body.Parent is not ScrollView scroll||scroll.Parent is not LinearLayout root||root.GetChildAt(2) is not LinearLayout footer)return;
-            footer.Visibility=ViewStates.Visible;
-            foreach(var b in buttons){if(b?.Parent is not LinearLayout old)continue;old.RemoveView(b);footer.AddView(b,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(body.Context,4)});}
+            footer.Visibility=ViewStates.Visible;bool landscape=body.Resources.Configuration.Orientation==Android.Content.Res.Orientation.Landscape;footer.Orientation=landscape?Orientation.Horizontal:Orientation.Vertical;
+            foreach(var b in buttons){if(b?.Parent is not LinearLayout old)continue;old.RemoveView(b);footer.AddView(b,landscape?new LinearLayout.LayoutParams(0,-2,1){RightMargin=Dp(body.Context,4)}:new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(body.Context,4)});}
         }
         internal static void HeaderAction(LinearLayout body,Button button,string description)
         {
             if(body.Parent is not ScrollView scroll||scroll.Parent is not LinearLayout root||root.GetChildAt(0) is not LinearLayout header||button.Parent is not LinearLayout old)return;
             old.RemoveView(button);button.Text="⋯";button.ContentDescription=description;button.TextSize=24;button.SetPadding(0,0,0,0);button.SetMinHeight(Dp(body.Context,48));button.SetMinimumWidth(0);header.AddView(button,1,new LinearLayout.LayoutParams(Dp(body.Context,48),Dp(body.Context,48)));
+        }
+        // Read-only menus use a bottom sheet. Write confirmations remain separate dialogs.
+        internal static void Sheet(Context context,string title,string[] labels,Action<int> action,bool ru)
+        {
+            var dialog=new Android.App.Dialog(context);dialog.RequestWindowFeature(WindowFeatures.NoTitle);
+            var panel=new LinearLayout(context){Orientation=Orientation.Vertical};panel.SetPadding(Dp(context,18),Dp(context,12),Dp(context,18),Dp(context,16));panel.Background=Shape(context,Surface,24);
+            var handle=new View(context);handle.Background=Shape(context,Muted,3);
+            panel.AddView(handle,new LinearLayout.LayoutParams(Dp(context,34),Dp(context,4)){Gravity=GravityFlags.CenterHorizontal,BottomMargin=Dp(context,12)});
+            panel.AddView(Text(context,title,24,true),new LinearLayout.LayoutParams(-1,-2){BottomMargin=Dp(context,10)});
+            var scroll=new ScrollView(context);var list=new LinearLayout(context){Orientation=Orientation.Vertical};scroll.AddView(list);
+            int max=Dp(context,Math.Max(100,(int)(context.Resources.DisplayMetrics.HeightPixels/context.Resources.DisplayMetrics.Density*0.55)));
+            panel.AddView(scroll,new LinearLayout.LayoutParams(-1,Math.Min(max,Dp(context,labels.Length*56+4))));
+            for(int i=0;i<labels.Length;i++){int index=i;Action(list,labels[i],(s,e)=>{dialog.Dismiss();action(index);});}
+            Action(panel,ru?"Закрыть":"Cancel",(s,e)=>dialog.Dismiss());
+            dialog.SetContentView(panel);dialog.Show();var window=dialog.Window;
+            if(window!=null){window.SetBackgroundDrawable(new ColorDrawable(Color.Transparent));window.SetGravity(GravityFlags.Bottom);window.SetLayout(-1,-2);window.AddFlags(WindowManagerFlags.DimBehind);}
         }
         internal static View Symbol(Context c,int kind,Color color)=>new NavIcon(c,kind,color);
         private sealed class NavIcon:View
@@ -142,6 +158,8 @@ namespace BmwDeepObd
                 else if(_kind==2){canvas.DrawArc(new RectF(3,4,21,22),180,180,false,_p);L(12,13,17,8);canvas.DrawCircle(12,13,1,_p);L(5,17,19,17);}
                 else if(_kind==3){L(5,19,15,9);canvas.DrawCircle(5,19,2,_p);L(15,9,13,5);L(13,5,16,2);L(16,2,17,7);L(17,7,22,8);L(22,8,19,11);L(19,11,15,9);}
                 else if(_kind==5){canvas.DrawRoundRect(3,6,20,18,3,3,_p);L(20,10,22,10);L(22,10,22,14);L(20,14,22,14);L(8,12,15,12);L(11.5f,8.5f,11.5f,15.5f);}
+                else if(_kind==7){canvas.DrawCircle(12,12,9,_p);L(12,6,12,13);canvas.DrawCircle(12,17,0.65f,_p);}
+                else if(_kind==8){L(2,15,4,11);L(4,11,8,10);L(8,10,11,6);L(11,6,16,6);L(16,6,20,10);L(20,10,22,12);L(22,12,22,16);L(2,15,2,17);L(2,17,5,17);canvas.DrawCircle(7,17,2,_p);L(9,17,16,17);canvas.DrawCircle(18,17,2,_p);L(20,17,22,17);L(9,10,18,10);}
                 else if(_kind==6){canvas.DrawRoundRect(4,5,20,21,3,3,_p);L(8,3,8,7);L(16,3,16,7);L(4,10,20,10);L(8,15,11,18);L(11,18,16,13);}
                 else{canvas.DrawCircle(12,12,7,_p);canvas.DrawCircle(12,12,3,_p);for(int i=0;i<8;i++){double t=i*Math.PI/4;L(12+(float)Math.Cos(t)*7,12+(float)Math.Sin(t)*7,12+(float)Math.Cos(t)*10,12+(float)Math.Sin(t)*10);}}
                 canvas.Restore();

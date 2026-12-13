@@ -21,6 +21,7 @@ namespace BmwDeepObd
         private void ShowCbsDetails(string title,string details,BavarianCbsReset.Position position)
         {
             if(_busy)return;
+            // Keep the write action and its confirmation explicit; never perform a reset from a detail sheet.
             var dialog=new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(title)
                 .SetMessage(details+"\n\n"+(CanResetCbs(position)?T("Reset available · experimental","Сброс доступен · экспериментально"):position==null?T("Read only for this service position","Только чтение для этой позиции"):T("Refresh CBS using K+DCAN before reset","Обновите CBS через K+DCAN перед сбросом")))
                 .SetNegativeButton(T("Close","Закрыть"),(d,a)=>{});

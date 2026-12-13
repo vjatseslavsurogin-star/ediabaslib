@@ -170,16 +170,18 @@ namespace BmwDeepObd
     internal sealed class BavarianTrend : View
     {
         private readonly List<(double A,double B)> _history=new List<(double,double)>();
+        private double? _minA,_maxA,_minB,_maxB;
         private BavarianTrend _large;
         private readonly Paint _paint=new Paint(PaintFlags.AntiAlias);
         private readonly string _caption;
         public BavarianTrend(Context context,string caption):base(context){_caption=caption;Clickable=true;ContentDescription=caption;Click+=(s,e)=>ShowLarge();}
-        internal void ShowLarge(){if(_large!=null)return;var copy=new BavarianTrend(Context,_caption){Clickable=false};copy._history.AddRange(_history);_large=copy;var holder=new LinearLayout(Context){Orientation=Orientation.Vertical};holder.AddView(copy,new LinearLayout.LayoutParams(-1,0,1));var dialog=new AndroidX.AppCompat.App.AlertDialog.Builder(Context).SetTitle(_caption).SetView(holder).SetPositiveButton("OK",(d,a)=>{}).Create();dialog.DismissEvent+=(s,e)=>_large=null;dialog.Show();dialog.Window?.SetLayout(-1,-1);}
+        internal void ShowLarge(){if(_large!=null)return;var copy=new BavarianTrend(Context,_caption){Clickable=false};copy._history.AddRange(_history);copy._minA=_minA;copy._maxA=_maxA;copy._minB=_minB;copy._maxB=_maxB;_large=copy;var holder=new LinearLayout(Context){Orientation=Orientation.Vertical};holder.AddView(copy,new LinearLayout.LayoutParams(-1,0,1));var dialog=new AndroidX.AppCompat.App.AlertDialog.Builder(Context).SetTitle(_caption).SetView(holder).SetPositiveButton("OK",(d,a)=>{}).Create();dialog.DismissEvent+=(s,e)=>_large=null;dialog.Show();dialog.Window?.SetLayout(-1,-1);}
         protected override void OnDetachedFromWindow(){_large=null;base.OnDetachedFromWindow();}
-        public void ClearHistory(){_history.Clear();_large?.ClearHistory();Invalidate();}
+        public void ClearHistory(){_history.Clear();_minA=_maxA=_minB=_maxB=null;_large?.ClearHistory();Invalidate();}
         public void Append(double? a,double? b)
         {
-            if(!a.HasValue||!b.HasValue)return;
+            if(!a.HasValue||!b.HasValue||!double.IsFinite(a.Value)||!double.IsFinite(b.Value))return;
+            _minA=Math.Min(_minA??a.Value,a.Value);_maxA=Math.Max(_maxA??a.Value,a.Value);_minB=Math.Min(_minB??b.Value,b.Value);_maxB=Math.Max(_maxB??b.Value,b.Value);
             _history.Add((a.Value,b.Value));if(_history.Count>60)_history.RemoveAt(0);_large?.Append(a,b);Invalidate();
         }
         protected override void OnDraw(Canvas canvas)
@@ -192,10 +194,12 @@ namespace BmwDeepObd
             if(_history.Count==0)return;
             double lo=_history.Min(p=>Math.Min(p.A,p.B)),hi=_history.Max(p=>Math.Max(p.A,p.B));
             if(hi-lo<1){lo-=0.5;hi+=0.5;}
-            float left=8*d,right=Width-8*d,top=37*d,bottom=Height-25*d;
+            float left=8*d,right=Width-8*d,top=54*d,bottom=Height-25*d;
             if(right<=left||bottom<=top)return;
             _paint.Color=BavarianUi.Muted;_paint.TextSize=10*d;
-            canvas.DrawText(hi.ToString("0.0",CultureInfo.InvariantCulture),left,32*d,_paint);
+            string Range(double? min,double? max)=>min?.ToString("0.#",CultureInfo.InvariantCulture)+"–"+max?.ToString("0.#",CultureInfo.InvariantCulture);
+            canvas.DrawText("Actual min/max "+Range(_minA,_maxA),left,31*d,_paint);
+            canvas.DrawText("Target min/max "+Range(_minB,_maxB),left,43*d,_paint);
             canvas.DrawText(lo.ToString("0.0",CultureInfo.InvariantCulture),left,Height-9*d,_paint);
             for(int i=1;i<_history.Count;i++)
             {
@@ -260,6 +264,36 @@ namespace BmwDeepObd
         }
     }
 
+    internal sealed class BavarianSocGauge : View
+    {
+        private readonly double? _soc;
+        private readonly string _label;
+        private readonly Paint _paint=new Paint(PaintFlags.AntiAlias);
+        public BavarianSocGauge(Context context,double? soc,string label):base(context)
+        {
+            _soc=BavarianUsability.SocSweep(soc).HasValue?soc:null;_label=label;
+            ContentDescription=(_soc.HasValue?_soc.Value.ToString("0.#",CultureInfo.InvariantCulture)+"%":"—")+" "+label;
+        }
+        protected override void OnDraw(Canvas canvas)
+        {
+            base.OnDraw(canvas);
+            float d=Resources.DisplayMetrics.Density;
+            float radius=Math.Min(Width/2f-20*d,Height-24*d);
+            if(radius<20*d)return;
+            float center=Width/2f,top=(Height-radius)/2f,cy=top+radius;
+            var rect=new RectF(center-radius,top,center+radius,top+radius*2);
+            _paint.SetStyle(Paint.Style.Stroke);_paint.StrokeCap=Paint.Cap.Round;_paint.StrokeWidth=12*d;
+            _paint.Color=BavarianUi.Line;canvas.DrawArc(rect,180,180,false,_paint);
+            var sweep=BavarianUsability.SocSweep(_soc);
+            if(sweep.HasValue&&sweep.Value>0){_paint.Color=BavarianUi.Primary;canvas.DrawArc(rect,180,(float)sweep.Value,false,_paint);}
+            _paint.SetStyle(Paint.Style.Fill);_paint.TextAlign=Paint.Align.Center;_paint.Color=BavarianUi.White;
+            _paint.SetTypeface(Typeface.Create("sans-serif",TypefaceStyle.Bold));
+            _paint.TextSize=Math.Min(46*d,radius*0.49f);
+            canvas.DrawText(_soc.HasValue?_soc.Value.ToString("0.#",CultureInfo.InvariantCulture)+"%":"—",center,top+radius*0.66f,_paint);
+            _paint.Color=BavarianUi.Muted;_paint.SetTypeface(Typeface.Create("sans-serif",TypefaceStyle.Normal));_paint.TextSize=Math.Min(13*d,radius*0.15f);
+            canvas.DrawText(_label,center,top+radius*0.88f,_paint);
+        }
+    }
     internal sealed class BavarianGauge : View
     {
         private readonly double _max;

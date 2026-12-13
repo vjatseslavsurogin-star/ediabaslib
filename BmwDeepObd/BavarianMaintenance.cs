@@ -49,7 +49,7 @@ namespace BmwDeepObd
                 if(_maintenanceWrite?.Enabled==true){labels.Add(_maintenanceWrite.Text);actions.Add(ConfirmBattery);}
                 AddTestExport(labels,actions);
                 labels.Add(T("Developer report","Инженерный отчёт"));actions.Add(ShareReport);
-                new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Actions","Действия")).SetItems(labels.ToArray(),(d,a)=>actions[a.Which]()).Show();
+                BavarianUi.Sheet(this,T("Actions","Действия"),labels.ToArray(),i=>actions[i](),_ru);
             });
             BavarianUi.HeaderAction(_body,more,T("Actions","Действия"));AddTestExportButton();BavarianUi.PinControls(_body,_maintenanceRead,_maintenanceStop,_directZip);
             _poll=new Java.Lang.Runnable(()=>{if(!_visible)return;RefreshMaintenance();_handler.PostDelayed(_poll,1000);});
@@ -58,7 +58,7 @@ namespace BmwDeepObd
         private void RefreshMaintenance()
         {
             if(_state==null||IsFinishing||IsDestroyed)return;
-            RefreshTestExportButton();bool ready=false,usb=false;string endpointName=null;
+            UpdateDiagnosticScreenPower();RefreshTestExportButton();bool ready=false,usb=false;string endpointName=null;
             try
             {
                 var m=Manager;var d=GetDevice(m);ready=Ready(m,d);usb=ready&&!d.Bluetooth;endpointName=d?.DeviceName;
@@ -98,7 +98,7 @@ namespace BmwDeepObd
                 bool saved=SaveHistory("Maintenance "+_maintenanceMode,result.Text,token.IsCancellationRequested||result.Incomplete);
                 if(IsFinishing||IsDestroyed||!_visible)return;
                 _output.Text=result.Text;
-                if(!write&&_maintenanceMode=="battery"&&result.Soc.HasValue)GetSharedPreferences("bavarian_overview",FileCreationMode.Private).Edit().PutString("battery_soc",result.Soc.Value.ToString("0.#",CultureInfo.InvariantCulture)+"%").PutString("battery_soc_time",DateTime.Now.ToString("dd.MM HH:mm",CultureInfo.InvariantCulture)).Apply();
+                if(!write&&_maintenanceMode=="battery"&&!result.Incomplete&&result.Soc.HasValue)GetSharedPreferences("bavarian_overview",FileCreationMode.Private).Edit().PutString("battery_soc",result.Soc.Value.ToString("0.#",CultureInfo.InvariantCulture)+"%").PutString("battery_soc_time",DateTime.Now.ToString("dd.MM HH:mm",CultureInfo.InvariantCulture)).Apply();
                 if(_maintenanceMode=="cbs"&&!result.Incomplete&&!token.IsCancellationRequested&&!d.Bluetooth&&result.CbsDdeIdentity!=null)
                 {_cbsPositions=result.CbsPositions;_cbsDdeIdentity=result.CbsDdeIdentity;_cbsEndpoint=d.DeviceName;_cbsReadAt=SystemClock.ElapsedRealtime();}
                 RenderMaintenanceCards(result);
@@ -198,13 +198,11 @@ namespace BmwDeepObd
                 LinearLayout Tile(string label,string value)
                 {
                     var c=new LinearLayout(this){Orientation=Orientation.Vertical};c.Background=BavarianUi.Shape(this,BavarianUi.Surface);
-                    c.SetPadding(Dp(10),Dp(6),Dp(10),Dp(6));c.AddView(BavarianUi.Text(this,label,12));c.AddView(BavarianUi.Text(this,BavarianCompactPresentation.Number(value),18,true));return c;
+                    c.SetPadding(Dp(14),Dp(12),Dp(14),Dp(12));c.SetMinimumHeight(Dp(76));c.AddView(BavarianUi.Text(this,label,12));c.AddView(BavarianUi.Text(this,BavarianCompactPresentation.Number(value),20,true));return c;
                 }
                 string Value(string label)=>result.Cards.FirstOrDefault(x=>x.Label==label).Value??"—";
                 var soc=new LinearLayout(this){Orientation=Orientation.Vertical};soc.Background=BavarianUi.Shape(this,BavarianUi.Surface);soc.SetPadding(Dp(16),Dp(12),Dp(16),Dp(12));
-                var socLabel=BavarianUi.Text(this,T("State of charge","Уровень заряда"),14);socLabel.Gravity=GravityFlags.Center;soc.AddView(socLabel);
-                var socNumber=BavarianUi.Text(this,BavarianCompactPresentation.Number(Value("SOC")),34,true);socNumber.Gravity=GravityFlags.Center;soc.AddView(socNumber);
-                var arc=new BavarianGauge(this,100);arc.SetValue(result.Soc);soc.AddView(arc,new LinearLayout.LayoutParams(-1,Dp(82)));
+                var arc=new BavarianSocGauge(this,result.Soc,T("State of charge","Уровень заряда"));soc.AddView(arc,new LinearLayout.LayoutParams(-1,Dp(184)));
                 _maintenanceCards.AddView(soc,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(4)});
                 var labels=new[]{T("Voltage","Напряжение"),T("Capacity","Ёмкость"),"SOH",T("Battery type","Тип АКБ")};
                 for(int i=0;i<4;i+=2)

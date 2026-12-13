@@ -59,8 +59,8 @@ namespace BmwDeepObd
             Color[] colors={BavarianUi.Danger,BavarianUi.Warning,BavarianUi.Muted};
             for(int i=0;i<3;i++)
             {
-                var cell=new LinearLayout(context){Orientation=Orientation.Vertical};cell.SetPadding(Dp(6),Dp(5),Dp(6),Dp(5));cell.Background=BavarianUi.Shape(context,BavarianUi.Surface);
-                _counts[i]=BavarianUi.Text(context,"—",19,true);_counts[i].SetTextColor(colors[i]);cell.AddView(_counts[i]);
+                var cell=new LinearLayout(context){Orientation=Orientation.Vertical};cell.SetPadding(Dp(10),Dp(10),Dp(10),Dp(10));cell.SetGravity(GravityFlags.Center);cell.Background=BavarianUi.Shape(context,BavarianUi.Surface);
+                _counts[i]=BavarianUi.Text(context,"—",26,true);_counts[i].SetTextColor(colors[i]);cell.AddView(_counts[i]);
                 cell.AddView(BavarianUi.Text(context,labels[i],11));_countRow.AddView(cell,new LinearLayout.LayoutParams(0,-2,1){RightMargin=Dp(4)});
             }
             AddView(_countRow,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(8)});
@@ -94,7 +94,7 @@ namespace BmwDeepObd
         {
             if(rows==null){AddFailure(module,T("No fault response","Ответ памяти ошибок отсутствует"),true);return;}
             var parsed=ParseRecords(rows);
-            _results.RemoveAll(m=>m.Module==module);_results.Add(new ModuleResult{Module=module,Variant=variant,Records=parsed,Raw=rows,Identity=identity,Comparable=BavarianFaultRecords.Comparable(rows,parsed),ReadAt=DateTimeOffset.Now.ToString("o"),Details=details,Vin=vin,ExtraNote=note});ScheduleRender();
+            bool first=!_results.Any(m=>m.Module==module);_results.RemoveAll(m=>m.Module==module);_results.Add(new ModuleResult{Module=module,Variant=variant,Records=parsed,Raw=rows,Identity=identity,Comparable=BavarianFaultRecords.Comparable(rows,parsed),ReadAt=DateTimeOffset.Now.ToString("o"),Details=details,Vin=vin,ExtraNote=note});if(first&&parsed.Any(f=>State(f)=="35"))_expandedModules.Add(module);ScheduleRender();
         }
         internal int ReadGroupCount=>_results.Count(m=>m.Records!=null);
         internal int PlannedGroupCount=>_planned.Length;
@@ -177,7 +177,7 @@ namespace BmwDeepObd
             _summary.Text=T("Read: ","Прочитано: ")+ReadGroupCount+"/"+_planned.Length+" · "+T("Unconfirmed: ","Не подтверждены: ")+(_planned.Length-ReadGroupCount);
             if(_moduleStatus.Checked)foreach(string planned in _planned.Where(p=>(selected==null||p==selected)&&!_results.Any(m=>m.Module==p)))TextLine(_cards,planned+" · "+T("Not checked","Не проверен"),13);
             int shown=0,rendered=0;
-            foreach(var m in _results)
+            foreach(var m in _results.OrderBy(x=>x.Records?.Any(f=>State(f)=="35")==true?0:x.Records?.Any(f=>State(f)!="32")==true?1:x.Records!=null?2:3))
             {
                 if(selected!=null&&m.Module!=selected)continue;
                 if(_moduleStatus.Checked&&m.Records!=null)TextLine(_cards,m.Module+(m.Variant==null?"":" · "+m.Variant)+" · "+T("Responded","Ответил"),14);
@@ -206,15 +206,15 @@ namespace BmwDeepObd
                     rendered++;
                     string code=Code(f),state=State(f);
                     var card=new LinearLayout(Context){Orientation=Orientation.Vertical};
-                    card.SetPadding(Dp(10),Dp(6),Dp(10),Dp(6));card.Background=BavarianUi.TouchSurface(Context,BavarianUi.Surface);
-                    var lp=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent,ViewGroup.LayoutParams.WrapContent){TopMargin=Dp(4)};
-                    _cards.AddView(card,lp);
-                    var title=TextLine(card,m.Module+" · "+(code==""?T("Unrecognized code","Нераспознанный код"):code),15);title.SetTextColor(BavarianUi.Blue);
-                    var status=TextLine(card,Status(state),11);
-                    status.SetTextColor(state=="35"?BavarianUi.Danger:state=="33"?BavarianUi.Warning:BavarianUi.Muted);
-                    var description=TextLine(card,Description(m,code,f),14);description.SetTextColor(BavarianUi.White);description.SetTextIsSelectable(false);
-                    foreach(var line in new[]{title,status})line.SetTextIsSelectable(false);
-                    card.Clickable=true;card.Focusable=true;
+                    card.SetPadding(Dp(14),Dp(12),Dp(14),Dp(12));card.Background=BavarianUi.TouchSurface(Context,BavarianUi.Surface,20);
+                    var lp=new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(8)};_cards.AddView(card,lp);
+                    var head=new LinearLayout(Context){Orientation=Orientation.Horizontal};head.SetGravity(GravityFlags.CenterVertical);card.AddView(head);
+                    var statusColor=state=="35"?BavarianUi.Danger:state=="33"?BavarianUi.Warning:BavarianUi.Muted;
+                    head.AddView(BavarianUi.Symbol(Context,7,statusColor),new LinearLayout.LayoutParams(Dp(28),Dp(28)){RightMargin=Dp(12)});
+                    var labels=new LinearLayout(Context){Orientation=Orientation.Vertical};head.AddView(labels,new LinearLayout.LayoutParams(0,-2,1));
+                    var title=BavarianUi.Text(Context,(code==""?T("Unrecognized code","Нераспознанный код"):code)+" · "+Description(m,code,f),16,true);labels.AddView(title);
+                    var status=BavarianUi.Text(Context,m.Module+" · "+Status(state),12);status.SetTextColor(statusColor);labels.AddView(status);
+                    head.AddView(BavarianUi.Text(Context,"›",24));card.Clickable=true;card.Focusable=true;
                     var expanded=new LinearLayout(Context){Orientation=Orientation.Vertical,Visibility=ViewStates.Gone};card.AddView(expanded);
                     bool populated=false;
                     void PopulateDetails()
@@ -240,6 +240,7 @@ namespace BmwDeepObd
                         }
                         original+="\n\nFS_LESEN_DETAIL\n"+string.Join("\n\n",more.Select(row=>string.Join("\n",row.Select(k=>k.Key+": "+k.Value))));
                     }
+                    if(!string.IsNullOrEmpty(code))BavarianUi.Action(expanded,T("Copy fault code","Копировать код"),(s,e)=>{if(Context.GetSystemService(Context.ClipboardService) is Android.Content.ClipboardManager clipboard){clipboard.PrimaryClip=ClipData.NewPlainText("DTC",code);Toast.MakeText(Context,T("Code copied","Код скопирован"),ToastLength.Short).Show();}});
                     BavarianUi.Action(expanded,T("Raw data","Исходные данные"),(s,e)=>new AndroidX.AppCompat.App.AlertDialog.Builder(Context).SetTitle(m.Module+" · "+code)
                         .SetMessage(original).SetPositiveButton("OK",(d,a)=>{}).Show());
                     }

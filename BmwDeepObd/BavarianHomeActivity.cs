@@ -43,12 +43,15 @@ namespace BmwDeepObd
         protected override void OnResume(){base.OnResume();_opening=false;if(_returning&&(_tab==0||_tab==1)&&_lastRenderSnapshot!=OverviewSnapshot())Render(false);_returning=false;RefreshStatus();if(_poll!=null){_handler.RemoveCallbacks(_poll);_handler.PostDelayed(_poll,1000);}}
         protected override void OnPause(){_returning=true;if(_poll!=null)_handler.RemoveCallbacks(_poll);base.OnPause();}
         private string OverviewSnapshot(){var p=GetSharedPreferences("bavarian_overview",FileCreationMode.Private);return string.Join("|",p.All.OrderBy(k=>k.Key).Select(k=>k.Key+"="+k.Value));}
+        private readonly Dictionary<int,int> _scrollByTab=new Dictionary<int,int>();
+        private int _renderedTab=-1;
         private void Render(bool animate=true)
         {
+            if(_renderedTab>=0&&_body?.Parent is ScrollView previous)_scrollByTab[_renderedTab]=previous.ScrollY;
             _lastRenderSnapshot=OverviewSnapshot();
             _tab=Math.Max(0,Math.Min(4,_tab));_gated.Clear();_libraryStatus=null;_connect=null;
             BavarianUi.Shell(this,_tab,_ru,i=>{if(i!=_tab||_system!=""){_tab=i;_system="";_systemPage=0;Render();}},out _body);
-            if(_tab==4){var edition=BavarianUi.Text(this,"BAVARIAN DIAGNOSTICS  /  2.5.4",12,true);edition.SetTextColor(BavarianUi.Blue);_body.AddView(edition);}
+            if(_tab==4){var edition=BavarianUi.Text(this,"BAVARIAN DIAGNOSTICS  /  2.5.5",12,true);edition.SetTextColor(BavarianUi.Blue);_body.AddView(edition);}
             string[] titles=_ru?new[]{"Автомобиль","Диагностика","Параметры","Сервис","Настройки"}:new[]{"Vehicle","Diagnostics","Live Data","Service","Settings"};
             Text(_tab==1&&_system!=""?SystemName(_system):titles[_tab],32,true,6);
             if(_tab==0)
@@ -65,7 +68,7 @@ namespace BmwDeepObd
             if(_tab==0)
             {
                 var car=Card();
-                var vehicleHeader=new LinearLayout(this){Orientation=Orientation.Horizontal};vehicleHeader.SetGravity(GravityFlags.CenterVertical);vehicleHeader.AddView(BavarianUi.Text(this,"BMW 530d",30,true),new LinearLayout.LayoutParams(0,-2,1));vehicleHeader.AddView(BavarianUi.Symbol(this,0,BavarianUi.Blue),new LinearLayout.LayoutParams(Dp(56),Dp(56)));car.AddView(vehicleHeader);
+                var vehicleHeader=new LinearLayout(this){Orientation=Orientation.Horizontal};vehicleHeader.SetGravity(GravityFlags.CenterVertical);vehicleHeader.AddView(BavarianUi.Text(this,"BMW 530d",30,true),new LinearLayout.LayoutParams(0,-2,1));vehicleHeader.AddView(BavarianUi.Symbol(this,8,BavarianUi.Blue),new LinearLayout.LayoutParams(Dp(76),Dp(56)));car.AddView(vehicleHeader);
                 car.AddView(BavarianUi.Text(this,"E60 · M57 · 160 kW · 2005",14));
                 var prefs=GetSharedPreferences("bavarian_overview",FileCreationMode.Private);
                 var vin=prefs.GetString("vin","");
@@ -116,6 +119,8 @@ namespace BmwDeepObd
                 Section(T("General","Общие"));
                 Route(T("Language","Язык"),_ru?"Русский":"English",()=>new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle("Language / Язык").SetSingleChoiceItems(new[]{"English","Русский"},_ru?1:0,(d,a)=>{BavarianLanguage.SetRussian(this,a.Which==1);_ru=a.Which==1;(d as IDialogInterface)?.Dismiss();Render();}).Show(),false);
                 Route(T("Connection","Подключение"),BavarianConnection.IsBluetooth(this)?"Bluetooth · experimental":"K+DCAN",ShowConnection,false);
+                AppearanceToggle("haptics",T("Haptic feedback","Тактильная отдача"),false);
+                AppearanceToggle("keep_awake",T("Keep screen awake during diagnostics","Не выключать экран при диагностике"),true);
                 AppearanceToggle("testing",T("Testing mode","Режим тестирования"),false);
                 if(GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetBoolean("testing",false))
                 {
@@ -129,7 +134,7 @@ namespace BmwDeepObd
                 _libraryStatus=Text("",12,false,12);
                 Text("Based on Deep OBD / EdiabasLib · GPL-3.0",12,false,20);
             }
-            RefreshStatus();UpdateLibrary();if(animate)BavarianUi.Enter(_body);
+            RefreshStatus();UpdateLibrary();_renderedTab=_tab;if(_scrollByTab.TryGetValue(_tab,out int y)&&_body.Parent is ScrollView scroll)scroll.Post(new Java.Lang.Runnable(()=>scroll.ScrollTo(0,y)));if(animate)BavarianUi.Enter(_body);
         }
         private void SystemGrid()
         {
@@ -242,10 +247,10 @@ namespace BmwDeepObd
         private void ShowConnection()
         {
             var labels=new[]{T("Connect / grant permission","Подключить / разрешить"),T("Adapter type","Тип адаптера"),T("Connection log","Журнал соединения")};
-            new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Connection","Подключение")).SetItems(labels,(d,a)=>{
-                if(a.Which==0)Connect();else if(a.Which==1)ChooseAdapter();
+            BavarianUi.Sheet(this,T("Connection","Подключение"),labels,index=>{
+                if(index==0)Connect();else if(index==1)ChooseAdapter();
                 else new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetMessage(BavarianConnection.History(this)).SetPositiveButton("OK",(dd,aa)=>{}).Show();
-            }).Show();
+            },_ru);
         }
         private void ShowTestChecklist()
         {
@@ -266,7 +271,7 @@ namespace BmwDeepObd
                 else if(a.Which==3)StartActivity(new Intent(this,typeof(BavarianEcuActivity)));
                 else if(a.Which==4)OpenFeature("demo");
                 else if(a.Which==5)SearchFunctions();
-                else{var key=new[]{"fullscreen","animations","metrics"}[a.Which-6];var prefs=GetSharedPreferences("bavarian_home",FileCreationMode.Private);prefs.Edit().PutBoolean(key,!prefs.GetBoolean(key,key=="metrics")).Apply();Render(false);}
+                else{var key=new[]{"fullscreen","animations","metrics"}[a.Which-6];var prefs=GetSharedPreferences("bavarian_home",FileCreationMode.Private);prefs.Edit().PutBoolean(key,!prefs.GetBoolean(key,key=="metrics"||key=="animations")).Apply();Render(false);}
             }).Show();
         }
         private void ShowEquipment()=>ChooseFeature(T("ECU modules","Блоки ECU"),new[]{"discovery","ecu_info"});

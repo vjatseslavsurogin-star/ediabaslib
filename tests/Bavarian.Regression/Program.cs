@@ -159,4 +159,7 @@ Check(BavarianCbsReset.Parse("d_motor.grp","d50m57e0.prg","id",cbsOil)==null,"CB
 Check(BavarianUsability.ServiceName("Engine oil · DDE")=="Engine oil","CBS grouped by service name");
 Check(BavarianUsability.ServiceSource("Engine oil · KOMBI")=="KOMBI","CBS retains source");
 Check(BavarianUsability.ServiceName("Engine oil")== "Engine oil","CBS label without source preserved");
+Check(BavarianUsability.SocSweep(76)==136.8,"SOC arc 76 percent");
+Check(BavarianUsability.SocSweep(0)==0&&BavarianUsability.SocSweep(100)==180,"SOC arc endpoints");
+Check(!BavarianUsability.SocSweep(null).HasValue&&!BavarianUsability.SocSweep(-1).HasValue&&!BavarianUsability.SocSweep(101).HasValue&&!BavarianUsability.SocSweep(double.NaN).HasValue,"invalid SOC never drawn");
 Console.WriteLine($"{count} checks passed.");
