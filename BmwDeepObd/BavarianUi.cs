@@ -131,7 +131,7 @@ namespace BmwDeepObd
         // Read-only menus use a bottom sheet. Write confirmations remain separate dialogs.
         internal static void Sheet(Context context,string title,string[] labels,Action<int> action,bool ru)
         {
-            var dialog=new Android.App.Dialog(context);dialog.RequestWindowFeature(WindowFeatures.NoTitle);
+            var dialog=new Android.App.Dialog(context);dialog.RequestWindowFeature((int)WindowFeatures.NoTitle);
             var panel=new LinearLayout(context){Orientation=Orientation.Vertical};panel.SetPadding(Dp(context,18),Dp(context,12),Dp(context,18),Dp(context,16));panel.Background=Shape(context,Surface,24);
             var handle=new View(context);handle.Background=Shape(context,Muted,3);
             panel.AddView(handle,new LinearLayout.LayoutParams(Dp(context,34),Dp(context,4)){Gravity=GravityFlags.CenterHorizontal,BottomMargin=Dp(context,12)});
