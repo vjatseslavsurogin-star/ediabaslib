@@ -240,7 +240,7 @@ namespace BmwDeepObd
                         }
                         original+="\n\nFS_LESEN_DETAIL\n"+string.Join("\n\n",more.Select(row=>string.Join("\n",row.Select(k=>k.Key+": "+k.Value))));
                     }
-                    if(!string.IsNullOrEmpty(code))BavarianUi.Action(expanded,T("Copy fault code","Копировать код"),(s,e)=>{if(Context.GetSystemService(Context.ClipboardService) is Android.Content.ClipboardManager clipboard){clipboard.PrimaryClip=ClipData.NewPlainText("DTC",code);Toast.MakeText(Context,T("Code copied","Код скопирован"),ToastLength.Short).Show();}});
+                    if(!string.IsNullOrEmpty(code))BavarianUi.Action(expanded,T("Copy fault code","Копировать код"),(s,e)=>{if(Context.GetSystemService(Android.Content.Context.ClipboardService) is Android.Content.ClipboardManager clipboard){clipboard.PrimaryClip=ClipData.NewPlainText("DTC",code);Toast.MakeText(Context,T("Code copied","Код скопирован"),ToastLength.Short).Show();}});
                     BavarianUi.Action(expanded,T("Raw data","Исходные данные"),(s,e)=>new AndroidX.AppCompat.App.AlertDialog.Builder(Context).SetTitle(m.Module+" · "+code)
                         .SetMessage(original).SetPositiveButton("OK",(d,a)=>{}).Show());
                     }
