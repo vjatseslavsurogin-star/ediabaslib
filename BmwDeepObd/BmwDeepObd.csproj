@@ -6,8 +6,8 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <ApplicationId>org.bavarian.diagnostics</ApplicationId>
-    <ApplicationVersion>657</ApplicationVersion>
-    <ApplicationDisplayVersion>2.5.7</ApplicationDisplayVersion>
+    <ApplicationVersion>663</ApplicationVersion>
+    <ApplicationDisplayVersion>2.5.7.1</ApplicationDisplayVersion>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <FileVersion>1.0.0.0</FileVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>

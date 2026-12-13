@@ -35,7 +35,7 @@
   <style name="BavarianAmberDark" parent="MyTheme">
     <item name="colorPrimary">#1C1D22</item>
     <item name="colorPrimaryDark">#101114</item>
-    <item name="colorAccent">#DCA251</item>
+    <item name="colorAccent">#FF781F</item>
     <item name="alertDialogTheme">@style/BavarianAmberDialogDark</item>
     <item name="android:windowBackground">#101114</item>
     <item name="android:windowLightStatusBar">false</item>
@@ -44,7 +44,7 @@
   <style name="BavarianAmberLight" parent="MyThemeLight">
     <item name="colorPrimary">#FFFFFF</item>
     <item name="colorPrimaryDark">#F2F2F7</item>
-    <item name="colorAccent">#975600</item>
+    <item name="colorAccent">#A84300</item>
     <item name="alertDialogTheme">@style/BavarianAmberDialogLight</item>
     <item name="android:windowBackground">#F2F2F7</item>
     <item name="android:windowLightStatusBar">true</item>
@@ -56,13 +56,13 @@
     <item name="android:windowSplashScreenAnimatedIcon">@drawable/bavarian_icon</item>
   </style>
   <style name="BavarianAmberDialogDark" parent="Theme.AppCompat.Dialog.Alert">
-    <item name="colorAccent">#DCA251</item>
+    <item name="colorAccent">#FF781F</item>
     <item name="android:colorBackground">#1C1D22</item>
     <item name="android:textColorPrimary">#F7F8FA</item>
     <item name="android:textColorSecondary">#9EA7B5</item>
   </style>
   <style name="BavarianAmberDialogLight" parent="Theme.AppCompat.Light.Dialog.Alert">
-    <item name="colorAccent">#975600</item>
+    <item name="colorAccent">#A84300</item>
     <item name="android:colorBackground">#FFFFFF</item>
     <item name="android:textColorPrimary">#141A23</item>
     <item name="android:textColorSecondary">#586578</item>

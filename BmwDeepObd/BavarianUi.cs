@@ -19,13 +19,13 @@ namespace BmwDeepObd
         internal static Color Line=>C("#303238","#DDE3EA");
         internal static Color White=>C("#F7F8FA","#141A23");
         internal static Color Muted=>C("#9EA7B5","#586578");
-        internal static Color Blue=>C("#E9AE54","#975600");
+        internal static Color Blue=>C("#FF8C32","#A84300");
         internal static Color Green=>C("#70C99C","#167348");
         internal static Color Warning=>C("#FFB04D","#935600");
         internal static Color Danger=>C("#FF7777","#B3262D");
-        internal static Color Primary=>Color.ParseColor("#DCA251");
+        internal static Color Primary=>Color.ParseColor("#FF781F");
         internal static Color OnPrimary=>Color.ParseColor("#15100B");
-        internal static Color Selected=>C("#30271A","#FFF3DF");
+        internal static Color Selected=>C("#382218","#FFF0E6");
         internal static Color Compare=>C("#B8C6D9","#536D92");
         internal static string Appearance(Context c)=>c.GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetString("appearance","system")??"system";
         internal static bool Compact(Context c)=>c.GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetBoolean("compact",true);
@@ -54,7 +54,7 @@ namespace BmwDeepObd
         internal static bool Animations(Context c)=>c.GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetBoolean("animations",true)&&(!OperatingSystem.IsAndroidVersionAtLeast(26)||Android.Animation.ValueAnimator.AreAnimatorsEnabled());
         internal static Drawable TouchSurface(Context c,Color color,int radius=18)
         {
-            return new RippleDrawable(ColorStateList.ValueOf(Color.ParseColor("#30DCA251")),Shape(c,color,radius),Shape(c,Color.White,radius));
+            return new RippleDrawable(ColorStateList.ValueOf(Color.ParseColor("#30FF781F")),Shape(c,color,radius),Shape(c,Color.White,radius));
         }
         internal static void Enter(View view)
         {
@@ -74,9 +74,9 @@ namespace BmwDeepObd
             var c=b.Context;b.SetAllCaps(false);b.TextSize=16;b.SetTextColor(White);b.SetTypeface(TitleTypeface.Value,TypefaceStyle.Normal);b.StateListAnimator=null;b.Elevation=0;
             var states=new StateListDrawable();
             states.AddState(new[]{-Android.Resource.Attribute.StateEnabled},Shape(c,Line,16));
-            states.AddState(new[]{Android.Resource.Attribute.StatePressed},Shape(c,primary?Color.ParseColor("#C79048"):Selected,16));
+            states.AddState(new[]{Android.Resource.Attribute.StatePressed},Shape(c,primary?Color.ParseColor("#DB5C12"):Selected,16));
             states.AddState(Array.Empty<int>(),Shape(c,primary?Primary:Surface,16));
-            b.Background=new RippleDrawable(ColorStateList.ValueOf(Color.ParseColor("#28DCA251")),states,Shape(c,Color.White,16));b.SetPadding(Dp(c,14),Dp(c,10),Dp(c,14),Dp(c,10));b.SetMinHeight(Dp(c,52));
+            b.Background=new RippleDrawable(ColorStateList.ValueOf(Color.ParseColor("#28FF781F")),states,Shape(c,Color.White,16));b.SetPadding(Dp(c,14),Dp(c,10),Dp(c,14),Dp(c,10));b.SetMinHeight(Dp(c,52));
             b.SetTextColor(new ColorStateList(new[]{new[]{-Android.Resource.Attribute.StateEnabled},Array.Empty<int>()},new[]{Muted.ToArgb(),(primary?OnPrimary:White).ToArgb()}));
         }
         internal static Button Action(LinearLayout parent,string label,EventHandler click,bool primary=false)

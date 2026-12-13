@@ -2,7 +2,7 @@ name: Bavarian Android build
 
 on:
   push:
-    branches: [bavarian-diagnostics, bavarian-diagnostics-2.4.10, bavarian-diagnostics-2.5, bavarian-diagnostics-2.5.1, bavarian-diagnostics-2.5.2, bavarian-diagnostics-2.5.3, bavarian-diagnostics-2.5.4, bavarian-diagnostics-2.5.5, bavarian-diagnostics-2.5.6, bavarian-diagnostics-2.5.7]
+    branches: [bavarian-diagnostics, bavarian-diagnostics-2.4.10, bavarian-diagnostics-2.5, bavarian-diagnostics-2.5.1, bavarian-diagnostics-2.5.2, bavarian-diagnostics-2.5.3, bavarian-diagnostics-2.5.4, bavarian-diagnostics-2.5.5, bavarian-diagnostics-2.5.6, bavarian-diagnostics-2.5.7, bavarian-diagnostics-2.5.7.1]
   workflow_dispatch:
     inputs:
       universal:
@@ -144,7 +144,7 @@ jobs:
         if: ${{ !inputs.tests_only }}
         with:
           compression-level: 0
-          name: bavarian-v257-${{ env.BAVARIAN_VARIANT }}-template-apk
+          name: bavarian-v2571-${{ env.BAVARIAN_VARIANT }}-template-apk
           path: artifacts/
           if-no-files-found: error
           retention-days: 7
