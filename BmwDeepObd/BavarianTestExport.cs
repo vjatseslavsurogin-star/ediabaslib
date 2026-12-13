@@ -20,6 +20,9 @@ namespace BmwDeepObd
             public bool Truncated;
         }
         private TestSession _testSession,_pendingZip;
+        private Android.Widget.Button _directZip;
+        private void AddTestExportButton(){_directZip=AddButton(T("Export test ZIP","Экспорт тестового ZIP"),(s,e)=>ExportTestZip());_directZip.Visibility=Android.Views.ViewStates.Gone;}
+        private void RefreshTestExportButton(){if(_directZip!=null)_directZip.Visibility=TestingEnabled&&!_busy&&_testSession?.Ended!=null?Android.Views.ViewStates.Visible:Android.Views.ViewStates.Gone;}
         private bool _captureTest;
         private bool TestingEnabled=>GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetBoolean("testing",false);
         private void BeginTestSession(string name,string adapter,string csv)
@@ -66,7 +69,7 @@ namespace BmwDeepObd
                 {
                     void TextEntry(string name,string text){using var stream=zip.CreateEntry(name).Open();using var writer=new StreamWriter(stream,new UTF8Encoding(false));writer.Write(text);}
                     bool hasCsv=BavarianUsability.SessionCsv(session.Csv,File.Exists)!=null;
-                    TextEntry("session.txt","Bavarian Diagnostics 2.5.3\nOperation: "+session.Name+"\nAdapter: "+session.Adapter+"\nStarted: "+session.Started+"\nEnded: "+session.Ended+"\nLog truncated: "+session.Truncated+"\nCSV included: "+hasCsv+"\nOnly this operation is included; raw fields depend on ECU response.");
+                    TextEntry("session.txt","Bavarian Diagnostics 2.5.4\nOperation: "+session.Name+"\nAdapter: "+session.Adapter+"\nStarted: "+session.Started+"\nEnded: "+session.Ended+"\nLog truncated: "+session.Truncated+"\nCSV included: "+hasCsv+"\nOnly this operation is included; raw fields depend on ECU response.");
                     TextEntry("ecu-log.txt",session.Log.ToString());TextEntry("report.txt",session.Report.ToString());
                     if(hasCsv){using var input=File.OpenRead(session.Csv);using var dest=zip.CreateEntry("session.csv").Open();input.CopyTo(dest);}
                 }

@@ -184,6 +184,7 @@ namespace BmwDeepObd
                 _clearUnified=AddButton(T("Clear DDE / EGS faults","Удалить ошибки DDE / EGS"),(s,e)=>ConfirmClearSupported());_clearUnified.Visibility=ViewStates.Gone;
                 _clearHint=AddText("",12);
                 _actions=AddButton(T("More  ···","Ещё  ···"),(s,e)=>ShowFaultActions());
+                BavarianUi.HeaderAction(_body,_actions,T("Actions","Действия"));AddTestExportButton();BavarianUi.PinControls(_body,_scanAll,_cancelScan,_directZip);
                 if(_serviceScreen){_faultPanel.Visibility=ViewStates.Gone;_body.AddView(_faultPanel);}
                 _poll=new Java.Lang.Runnable(()=>{if(!_visible)return;Refresh();_handler.PostDelayed(_poll,1000);});
                 Refresh();
@@ -240,7 +241,7 @@ namespace BmwDeepObd
                 if(_busy)return;
                 new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetMessage("Delete local diagnostic report?").SetPositiveButton("Delete",(d,a)=>{try{File.Delete(LogPath);_ok=_failed=0;Refresh();}catch(Exception ex){_output.Text=BavarianLanguage.Error("Report deletion failed",ex);}}).SetNegativeButton("Cancel",(d,a)=>{}).Show();
             });
-            if(_dashboard){shareReport.Visibility=clearReport.Visibility=_stats.Visibility=ViewStates.Gone;_actions=AddButton(T("More  ···","Ещё  ···"),(s,e)=>{if(!_busy)ShowLiveActions();});}
+            if(_dashboard){shareReport.Visibility=clearReport.Visibility=_stats.Visibility=ViewStates.Gone;_actions=AddButton(T("More  ···","Ещё  ···"),(s,e)=>{if(!_busy)ShowLiveActions();});BavarianUi.HeaderAction(_body,_actions,T("Actions","Действия"));AddTestExportButton();BavarianUi.PinControls(_body,_live,_stopLive,_directZip);}
             _output=AddText("",14);
             _poll=new Java.Lang.Runnable(()=>{if(!_visible)return;Refresh();_handler.PostDelayed(_poll,1000);});
             if(!AutoMode)_variant.ItemSelected+=(s,e)=>{ResetIdentity();Refresh();};
@@ -306,6 +307,7 @@ namespace BmwDeepObd
         private void Refresh()
         {
             if(_discovery){RefreshDiscovery();return;}
+            RefreshTestExportButton();
             if(_busyIndicator!=null)_busyIndicator.Visibility=_busy?ViewStates.Visible:ViewStates.Gone;
             if(_maintenanceMode!=null){RefreshMaintenance();return;}
             bool permitted=false;
@@ -336,7 +338,7 @@ namespace BmwDeepObd
                 _clearDde.Enabled=!_busy&&permitted&&!BavarianConnection.IsBluetooth(this)&&_scanIdentities.ContainsKey("d_motor.grp");
                 _clearEgs.Enabled=!_busy&&permitted&&!BavarianConnection.IsBluetooth(this)&&_scanIdentities.ContainsKey("d_egs.grp")&&_scanIdentities.ContainsKey("d_motor.grp");
                 _clearDde.Visibility=_clearEgs.Visibility=ViewStates.Gone;
-                _clearUnified.Enabled=_clearDde.Enabled||_clearEgs.Enabled;
+                _clearUnified.Enabled=(_clearDde.Enabled&&(_scopedGroups==null||_scopedGroups.Contains("d_motor.grp")))||(_clearEgs.Enabled&&(_scopedGroups==null||_scopedGroups.Contains("d_egs.grp")));
                 _clearUnified.Visibility=_clearUnified.Enabled?ViewStates.Visible:ViewStates.Gone;
                 if(_clearHint!=null){_clearHint.Visibility=!_busy&&_clearUnified.Visibility==ViewStates.Visible?ViewStates.Visible:ViewStates.Gone;_clearHint.Text=T("Engine off · ignition on · backup before clearing","Двигатель заглушён · зажигание включено · резервная копия");}
                 _historyButton.Enabled=!_busy;

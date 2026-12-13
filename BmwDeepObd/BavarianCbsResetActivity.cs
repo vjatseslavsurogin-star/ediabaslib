@@ -48,7 +48,18 @@ namespace BmwDeepObd
             {
                 var result=await Task.Run(()=>ReadMaintenance(manager,endpoint.DeviceName,"cbs",false,null,token,position,dde));
                 bool saved=SaveHistory("CBS reset result",result.Text,result.Incomplete);
-                if(_visible&&!IsFinishing&&!IsDestroyed)_output.Text=T("Reset verified. Read data to refresh all intervals.","Сброс подтверждён. Прочитайте данные для обновления всех интервалов.")+(saved?"":"\n"+T("Report not saved","Отчёт не сохранён"));
+                if(_visible&&!IsFinishing&&!IsDestroyed)
+                {
+                    _output.Text=T("Reset verified. Refreshing intervals…","Сброс подтверждён. Обновление интервалов…");
+                    try
+                    {
+                        // Separate read only, never re-run the reset command. Keep the same test package.
+                        var refreshed=await Task.Run(()=>ReadMaintenance(manager,endpoint.DeviceName,"cbs",false,null,token));
+                        SaveHistory("CBS refresh after reset",refreshed.Text,refreshed.Incomplete);
+                        if(_visible&&!IsFinishing&&!IsDestroyed){RenderMaintenanceCards(refreshed);_output.Text=T("Reset verified","Сброс подтверждён")+(refreshed.Incomplete?" · "+T("Partial refresh","Неполное обновление"):"")+(saved?"":"\n"+T("Report not saved","Отчёт не сохранён"));}
+                    }
+                    catch(Exception ex){Log("CBS REFRESH FAIL "+Describe(ex));if(_visible&&!IsFinishing&&!IsDestroyed)_output.Text=T("Reset verified. Refresh unavailable; use Read data.","Сброс подтверждён. Обновление недоступно; прочитайте данные.")+(saved?"":"\n"+T("Report not saved","Отчёт не сохранён"));}
+                }
             }
             catch(Exception ex)
             {

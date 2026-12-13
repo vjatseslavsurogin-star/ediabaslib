@@ -2,7 +2,7 @@ name: Bavarian Android build
 
 on:
   push:
-    branches: [bavarian-diagnostics, bavarian-diagnostics-2.4.10, bavarian-diagnostics-2.5, bavarian-diagnostics-2.5.1, bavarian-diagnostics-2.5.2, bavarian-diagnostics-2.5.3]
+    branches: [bavarian-diagnostics, bavarian-diagnostics-2.4.10, bavarian-diagnostics-2.5, bavarian-diagnostics-2.5.1, bavarian-diagnostics-2.5.2, bavarian-diagnostics-2.5.3, bavarian-diagnostics-2.5.4]
   workflow_dispatch:
     inputs:
       universal:
@@ -113,7 +113,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: bavarian-v253-${{ env.BAVARIAN_VARIANT }}-template-apk
+          name: bavarian-v254-${{ env.BAVARIAN_VARIANT }}-template-apk
           path: artifacts/
           if-no-files-found: error
           retention-days: 7

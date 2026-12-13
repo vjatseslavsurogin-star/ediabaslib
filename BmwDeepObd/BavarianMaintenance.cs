@@ -43,7 +43,7 @@ namespace BmwDeepObd
             }
             _output=AddText(T("No readings yet.","Данные ещё не прочитаны."),15);
             if(_maintenanceCards!=null)_output.Visibility=ViewStates.Gone;
-            AddButton(T("More ···","Ещё ···"),(s,e)=>{
+            var more=AddButton(T("More ···","Ещё ···"),(s,e)=>{
                 if(_busy)return;var labels=new List<string>();var actions=new List<Action>();
                 if(_maintenanceCards!=null){labels.Add(T("Raw data","Исходные данные"));actions.Add(()=>_output.Visibility=_output.Visibility==ViewStates.Visible?ViewStates.Gone:ViewStates.Visible);}
                 if(_maintenanceWrite?.Enabled==true){labels.Add(_maintenanceWrite.Text);actions.Add(ConfirmBattery);}
@@ -51,16 +51,17 @@ namespace BmwDeepObd
                 labels.Add(T("Developer report","Инженерный отчёт"));actions.Add(ShareReport);
                 new AndroidX.AppCompat.App.AlertDialog.Builder(this).SetTitle(T("Actions","Действия")).SetItems(labels.ToArray(),(d,a)=>actions[a.Which]()).Show();
             });
+            BavarianUi.HeaderAction(_body,more,T("Actions","Действия"));AddTestExportButton();BavarianUi.PinControls(_body,_maintenanceRead,_maintenanceStop,_directZip);
             _poll=new Java.Lang.Runnable(()=>{if(!_visible)return;RefreshMaintenance();_handler.PostDelayed(_poll,1000);});
             RefreshMaintenance();
         }
         private void RefreshMaintenance()
         {
             if(_state==null||IsFinishing||IsDestroyed)return;
-            bool ready=false,usb=false;
+            RefreshTestExportButton();bool ready=false,usb=false;string endpointName=null;
             try
             {
-                var m=Manager;var d=GetDevice(m);ready=Ready(m,d);usb=ready&&!d.Bluetooth;
+                var m=Manager;var d=GetDevice(m);ready=Ready(m,d);usb=ready&&!d.Bluetooth;endpointName=d?.DeviceName;
                 if(!ready||d.DeviceName!=_maintenanceDevice){_maintenanceIdentity=null;_maintenanceReadAt=0;}
                 if(_busy&&(!ready||d.DeviceName!=_activeDevice))_cancel?.Cancel();
             }
@@ -68,7 +69,7 @@ namespace BmwDeepObd
             _state.Text=_busy?T("● Reading / request running","● Выполняется запрос"):ready?usb?T("● Adapter connected","● Адаптер подключён"):T("● Bluetooth selected · experimental","● Bluetooth выбран · тест"):T("○ Not connected · Home","○ Нет подключения · Главная");
             _state.SetTextColor(_busy?BavarianUi.Blue:ready?BavarianUi.Warning:BavarianUi.Muted);
             _maintenanceRead.Enabled=ready&&!_busy;_maintenanceRead.Visibility=_busy?ViewStates.Gone:ViewStates.Visible;_maintenanceStop.Visibility=_busy?ViewStates.Visible:ViewStates.Gone;
-            if(_maintenanceMode=="cbs"&&(!usb||_cbsEndpoint!=GetDevice(Manager)?.DeviceName))InvalidateCbs();
+            if(_maintenanceMode=="cbs"&&(!usb||_cbsEndpoint!=endpointName))InvalidateCbs();
             if(_maintenanceWrite!=null)_maintenanceWrite.Enabled=usb&&!_busy&&_maintenanceIdentity!=null&&SystemClock.ElapsedRealtime()-_maintenanceReadAt<120000;
         }
         private void ConfirmBattery()

@@ -14,8 +14,8 @@ namespace BmwDeepObd
         // Legacy member names Blue/White denote accent and foreground, not literal colors.
         internal static bool IsLight { get; private set; }
         private static Color C(string dark,string light)=>Color.ParseColor(IsLight?light:dark);
-        internal static Color Bg=>C("#101114","#F5F7FA");
-        internal static Color Surface=>C("#1D1F24","#FFFFFF");
+        internal static Color Bg=>C("#101114","#F2F2F7");
+        internal static Color Surface=>C("#1C1D22","#FFFFFF");
         internal static Color Line=>C("#303238","#DDE3EA");
         internal static Color White=>C("#F7F8FA","#141A23");
         internal static Color Muted=>C("#9EA7B5","#586578");
@@ -47,12 +47,12 @@ namespace BmwDeepObd
             // Haptics removed from the normal UI; no forced vibrator fallback.
         }
         internal static int Dp(Context c,int n)=>(int)(n*c.Resources.DisplayMetrics.Density+0.5f);
-        internal static GradientDrawable Shape(Context c,Color color,int radius=10)
+        internal static GradientDrawable Shape(Context c,Color color,int radius=20)
         {
             var s=new GradientDrawable();s.SetColor(color);s.SetCornerRadius(Dp(c,radius));return s;
         }
         internal static bool Animations(Context c)=>c.GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetBoolean("animations",false)&&(!OperatingSystem.IsAndroidVersionAtLeast(26)||Android.Animation.ValueAnimator.AreAnimatorsEnabled());
-        internal static Drawable TouchSurface(Context c,Color color,int radius=14)
+        internal static Drawable TouchSurface(Context c,Color color,int radius=18)
         {
             return new RippleDrawable(ColorStateList.ValueOf(Color.ParseColor("#30DCA251")),Shape(c,color,radius),Shape(c,Color.White,radius));
         }
@@ -67,16 +67,16 @@ namespace BmwDeepObd
         internal static TextView Text(Context c,string text,int size,bool title=false)
         {
             var t=new TextView(c){Text=text,TextSize=size};t.SetTextColor(title?White:Muted);
-            t.SetTypeface(title?TitleTypeface.Value:BodyTypeface.Value,TypefaceStyle.Normal);return t;
+            t.SetTypeface(title?TitleTypeface.Value:BodyTypeface.Value,TypefaceStyle.Normal);if(title&&size>=24){t.LetterSpacing=-0.025f;t.SetTypeface(Typeface.Create("sans-serif",TypefaceStyle.Bold));}return t;
         }
         internal static void Style(Button b,bool primary=false)
         {
-            var c=b.Context;b.SetAllCaps(false);b.TextSize=15;b.SetTextColor(White);
+            var c=b.Context;b.SetAllCaps(false);b.TextSize=16;b.SetTextColor(White);b.SetTypeface(TitleTypeface.Value);b.StateListAnimator=null;b.Elevation=0;
             var states=new StateListDrawable();
-            states.AddState(new[]{-Android.Resource.Attribute.StateEnabled},Shape(c,Line,10));
-            states.AddState(new[]{Android.Resource.Attribute.StatePressed},Shape(c,primary?Color.ParseColor("#C79048"):Selected,10));
-            states.AddState(Array.Empty<int>(),Shape(c,primary?Primary:Surface,10));
-            b.Background=new RippleDrawable(ColorStateList.ValueOf(Color.ParseColor("#28DCA251")),states,Shape(c,Color.White,10));b.SetPadding(Dp(c,14),Dp(c,10),Dp(c,14),Dp(c,10));b.SetMinHeight(Dp(c,48));
+            states.AddState(new[]{-Android.Resource.Attribute.StateEnabled},Shape(c,Line,16));
+            states.AddState(new[]{Android.Resource.Attribute.StatePressed},Shape(c,primary?Color.ParseColor("#C79048"):Selected,16));
+            states.AddState(Array.Empty<int>(),Shape(c,primary?Primary:Surface,16));
+            b.Background=new RippleDrawable(ColorStateList.ValueOf(Color.ParseColor("#28DCA251")),states,Shape(c,Color.White,16));b.SetPadding(Dp(c,14),Dp(c,10),Dp(c,14),Dp(c,10));b.SetMinHeight(Dp(c,52));
             b.SetTextColor(new ColorStateList(new[]{new[]{-Android.Resource.Attribute.StateEnabled},Array.Empty<int>()},new[]{Muted.ToArgb(),(primary?OnPrimary:White).ToArgb()}));
         }
         internal static Button Action(LinearLayout parent,string label,EventHandler click,bool primary=false)
@@ -92,15 +92,16 @@ namespace BmwDeepObd
         {
             ApplyWindow(a);
             var root=new LinearLayout(a){Orientation=Orientation.Vertical};root.SetBackgroundColor(Bg);root.SetFitsSystemWindows(true);
-            var header=new LinearLayout(a){Orientation=Orientation.Horizontal};header.SetGravity(GravityFlags.CenterVertical);header.SetPadding(Dp(a,18),Dp(a,4),Dp(a,8),Dp(a,4));header.SetBackgroundColor(Surface);
-            var brand=Text(a,"BAVARIAN DIAGNOSTICS",13,true);brand.SetTextColor(Blue);header.AddView(brand,new LinearLayout.LayoutParams(0,-2,1));
+            var header=new LinearLayout(a){Orientation=Orientation.Horizontal};header.SetGravity(GravityFlags.CenterVertical);header.SetPadding(Dp(a,18),Dp(a,4),Dp(a,8),Dp(a,4));header.SetBackgroundColor(Bg);
+            var brand=Text(a,"BAVARIAN",12,true);brand.LetterSpacing=0.16f;brand.SetTextColor(Blue);header.AddView(brand,new LinearLayout.LayoutParams(0,-2,1));
             var settings=new LinearLayout(a){Orientation=Orientation.Horizontal};settings.SetGravity(GravityFlags.Center);settings.Background=TouchSurface(a,selected==4?Selected:Surface,12);
             settings.AddView(new NavIcon(a,4,selected==4?Blue:Muted),new LinearLayout.LayoutParams(Dp(a,25),Dp(a,25)));
             settings.ContentDescription=ru?"Настройки":"Settings";settings.Clickable=true;settings.Focusable=true;settings.Click+=(s,e)=>{Feedback(settings);navigate(4);};
             header.AddView(settings,new LinearLayout.LayoutParams(Dp(a,48),Dp(a,48)));root.AddView(header,new LinearLayout.LayoutParams(-1,-2));
             var scroll=new ScrollView(a){FillViewport=true};
-            body=new LinearLayout(a){Orientation=Orientation.Vertical};int pad=Compact(a)?8:12;body.SetPadding(Dp(a,pad),Dp(a,pad),Dp(a,pad),Dp(a,12));
+            body=new LinearLayout(a){Orientation=Orientation.Vertical};int pad=Compact(a)?14:18;body.SetPadding(Dp(a,pad),Dp(a,pad),Dp(a,pad),Dp(a,12));
             scroll.AddView(body);root.AddView(scroll,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent,0,1));
+            var footer=new LinearLayout(a){Orientation=Orientation.Vertical,Visibility=ViewStates.Gone};footer.SetPadding(Dp(a,14),Dp(a,4),Dp(a,14),Dp(a,8));footer.SetBackgroundColor(Bg);root.AddView(footer,new LinearLayout.LayoutParams(-1,-2));
             var divider=new View(a);divider.SetBackgroundColor(Line);root.AddView(divider,new LinearLayout.LayoutParams(-1,Dp(a,1)));
             var nav=new LinearLayout(a){Orientation=Orientation.Horizontal};nav.SetBackgroundColor(Surface);
             string[] labels=ru?new[]{"Автомобиль","Диагностика","Данные","Сервис"}:new[]{"Vehicle","Diagnostics","Live Data","Service"};
@@ -111,11 +112,23 @@ namespace BmwDeepObd
                 var cell=new LinearLayout(a){Orientation=Orientation.Vertical};cell.SetGravity(GravityFlags.Center);cell.SetPadding(0,Dp(a,5),0,Dp(a,5));
                 var icon=new NavIcon(a,i,i==selected?Blue:Muted);cell.AddView(icon,new LinearLayout.LayoutParams(Dp(a,25),Dp(a,25)));
                 var label=Text(a,labels[i],11,i==selected);label.SetTextColor(i==selected?Blue:Muted);label.Gravity=GravityFlags.Center;cell.AddView(label);
-                cell.Background=new RippleDrawable(ColorStateList.ValueOf(Color.ParseColor("#30DCA251")),Shape(a,i==selected?Selected:Surface,0),null);cell.ContentDescription=labels[i];cell.Clickable=true;cell.Focusable=true;cell.Click+=(s,e)=>{Feedback(cell);navigate(index);};
-                var indicator=new View(a);indicator.Background=Shape(a,i==selected?Blue:Surface,2);cell.AddView(indicator,new LinearLayout.LayoutParams(Dp(a,18),Dp(a,3)){TopMargin=Dp(a,3)});nav.AddView(cell,new LinearLayout.LayoutParams(0,Dp(a,58),1));
+                cell.Background=TouchSurface(a,Surface,16);cell.ContentDescription=labels[i];cell.Clickable=true;cell.Focusable=true;cell.Click+=(s,e)=>{Feedback(cell);navigate(index);};
+                nav.AddView(cell,new LinearLayout.LayoutParams(0,Dp(a,58),1));
             }
             root.AddView(nav,new LinearLayout.LayoutParams(-1,-2));a.SetContentView(root);return root;
         }
+        internal static void PinControls(LinearLayout body,params Button[] buttons)
+        {
+            if(body.Parent is not ScrollView scroll||scroll.Parent is not LinearLayout root||root.GetChildAt(2) is not LinearLayout footer)return;
+            footer.Visibility=ViewStates.Visible;
+            foreach(var b in buttons){if(b?.Parent is not LinearLayout old)continue;old.RemoveView(b);footer.AddView(b,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(body.Context,4)});}
+        }
+        internal static void HeaderAction(LinearLayout body,Button button,string description)
+        {
+            if(body.Parent is not ScrollView scroll||scroll.Parent is not LinearLayout root||root.GetChildAt(0) is not LinearLayout header||button.Parent is not LinearLayout old)return;
+            old.RemoveView(button);button.Text="⋯";button.ContentDescription=description;button.TextSize=24;button.SetPadding(0,0,0,0);button.SetMinHeight(Dp(body.Context,48));button.SetMinimumWidth(0);header.AddView(button,new LinearLayout.LayoutParams(Dp(body.Context,48),Dp(body.Context,48)),1);
+        }
+        internal static View Symbol(Context c,int kind,Color color)=>new NavIcon(c,kind,color);
         private sealed class NavIcon:View
         {
             private readonly int _kind;private readonly Paint _p=new Paint(PaintFlags.AntiAlias);
@@ -128,6 +141,8 @@ namespace BmwDeepObd
                 else if(_kind==1){canvas.DrawRoundRect(5,3,19,21,2,2,_p);L(9,8,15,8);L(9,12,15,12);L(9,16,13,16);}
                 else if(_kind==2){canvas.DrawArc(new RectF(3,4,21,22),180,180,false,_p);L(12,13,17,8);canvas.DrawCircle(12,13,1,_p);L(5,17,19,17);}
                 else if(_kind==3){L(5,19,15,9);canvas.DrawCircle(5,19,2,_p);L(15,9,13,5);L(13,5,16,2);L(16,2,17,7);L(17,7,22,8);L(22,8,19,11);L(19,11,15,9);}
+                else if(_kind==5){canvas.DrawRoundRect(3,6,20,18,3,3,_p);L(20,10,22,10);L(22,10,22,14);L(20,14,22,14);L(8,12,15,12);L(11.5f,8.5f,11.5f,15.5f);}
+                else if(_kind==6){canvas.DrawRoundRect(4,5,20,21,3,3,_p);L(8,3,8,7);L(16,3,16,7);L(4,10,20,10);L(8,15,11,18);L(11,18,16,13);}
                 else{canvas.DrawCircle(12,12,7,_p);canvas.DrawCircle(12,12,3,_p);for(int i=0;i<8;i++){double t=i*Math.PI/4;L(12+(float)Math.Cos(t)*7,12+(float)Math.Sin(t)*7,12+(float)Math.Cos(t)*10,12+(float)Math.Sin(t)*10);}}
                 canvas.Restore();
             }

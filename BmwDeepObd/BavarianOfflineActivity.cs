@@ -54,6 +54,7 @@ namespace BmwDeepObd
             }
             _state=BavarianUi.Text(this,"",13);_body.AddView(_state);
             _content=new LinearLayout(this){Orientation=Orientation.Vertical};_body.AddView(_content);
+            if(_reports&&(Intent?.GetBooleanExtra("latest_scan",false)??false))OpenLatestScan();
         }
         private void ChooseLog(bool second)
         {
@@ -176,6 +177,11 @@ namespace BmwDeepObd
             _content.AddView(BavarianUi.Text(this,_report.Substring(0,end),13));
             if(shortened)_content.AddView(BavarianUi.Text(this,T("Preview shortened; PDF contains the complete report.","Предпросмотр сокращён; PDF содержит полный отчёт."),13,true));
             BavarianUi.Action(_content,T("Save PDF","Сохранить PDF"),(s,e)=>{if(_loading)return;var intent=new Intent(Intent.ActionCreateDocument);intent.AddCategory(Intent.CategoryOpenable);intent.SetType("application/pdf");intent.PutExtra(Intent.ExtraTitle,"Bavarian-report.pdf");StartActivityForResult(intent,725);},true);
+        }
+        private async void OpenLatestScan()
+        {
+            if(_loading)return;_loading=true;
+            try{string dir=Path.Combine(FilesDir.AbsolutePath,"bavarian-history");string path=Directory.Exists(dir)?Directory.GetFiles(dir,"*.txt").OrderByDescending(x=>x,StringComparer.Ordinal).FirstOrDefault(x=>File.Exists(Path.ChangeExtension(x,".scan.json"))):null;if(path==null){_state.Text=T("No saved scans","Нет сохранённых проверок");return;}var report=await Task.Run(()=>{if(new FileInfo(path).Length>512*1024)throw new IOException("Report exceeds viewer limit");return File.ReadAllText(path);});if(IsFinishing||IsDestroyed)return;_report=report;RenderReport();}catch(Exception ex){if(!IsFinishing&&!IsDestroyed)_state.Text=ex.Message;}finally{_loading=false;}
         }
         private async void ChooseReport()
         {

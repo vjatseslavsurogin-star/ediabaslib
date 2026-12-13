@@ -48,13 +48,14 @@ namespace BmwDeepObd
             _lastRenderSnapshot=OverviewSnapshot();
             _tab=Math.Max(0,Math.Min(4,_tab));_gated.Clear();_libraryStatus=null;_connect=null;
             BavarianUi.Shell(this,_tab,_ru,i=>{if(i!=_tab||_system!=""){_tab=i;_system="";_systemPage=0;Render();}},out _body);
-            if(_tab==4){var edition=BavarianUi.Text(this,"BAVARIAN DIAGNOSTICS  /  2.5.3",12,true);edition.SetTextColor(BavarianUi.Blue);_body.AddView(edition);}
+            if(_tab==4){var edition=BavarianUi.Text(this,"BAVARIAN DIAGNOSTICS  /  2.5.4",12,true);edition.SetTextColor(BavarianUi.Blue);_body.AddView(edition);}
             string[] titles=_ru?new[]{"Автомобиль","Диагностика","Параметры","Сервис","Настройки"}:new[]{"Vehicle","Diagnostics","Live Data","Service","Settings"};
-            Text(_tab==1&&_system!=""?SystemName(_system):titles[_tab],24,true,4);
+            Text(_tab==1&&_system!=""?SystemName(_system):titles[_tab],32,true,6);
             if(_tab==0)
             {
-                var connection=Card();_usb=BavarianUi.Text(this,"",14,true);connection.AddView(_usb);
-                _connect=BavarianUi.Action(connection,T("Connect","Подключить"),(s,e)=>ShowConnection());
+                var connection=new LinearLayout(this){Orientation=Orientation.Horizontal};connection.SetGravity(GravityFlags.CenterVertical);connection.SetPadding(Dp(12),Dp(4),Dp(4),Dp(4));connection.Background=BavarianUi.Shape(this,BavarianUi.Surface,18);_body.AddView(connection,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(8)});
+                _usb=BavarianUi.Text(this,"",13,true);connection.AddView(_usb,new LinearLayout.LayoutParams(0,-2,1));
+                _connect=new Button(this){Text=T("Connect","Подключить")};BavarianUi.Style(_connect);_connect.Click+=(s,e)=>ShowConnection();connection.AddView(_connect,new LinearLayout.LayoutParams(-2,-2));
             }
             else
             {
@@ -64,7 +65,7 @@ namespace BmwDeepObd
             if(_tab==0)
             {
                 var car=Card();
-                car.AddView(BavarianUi.Text(this,"BMW 530d",30,true));
+                var vehicleHeader=new LinearLayout(this){Orientation=Orientation.Horizontal};vehicleHeader.SetGravity(GravityFlags.CenterVertical);vehicleHeader.AddView(BavarianUi.Text(this,"BMW 530d",30,true),new LinearLayout.LayoutParams(0,-2,1));vehicleHeader.AddView(BavarianUi.Symbol(this,0,BavarianUi.Blue),new LinearLayout.LayoutParams(Dp(56),Dp(56)));car.AddView(vehicleHeader);
                 car.AddView(BavarianUi.Text(this,"E60 · M57 · 160 kW · 2005",14));
                 var prefs=GetSharedPreferences("bavarian_overview",FileCreationMode.Private);
                 var vin=prefs.GetString("vin","");
@@ -73,12 +74,12 @@ namespace BmwDeepObd
                 var check=BavarianUi.Action(_body,T("Scan vehicle","Сканировать автомобиль"),(s,e)=>OpenFeature("smart_scan"),true);_gated.Add(check);
                 string scanTime=prefs.GetString("last_scan_time","");
                 Section(T("Last scan","Последняя проверка"));
-                MetricPair(T("Fault records","Записи ошибок"),prefs.GetString("last_scan_records","—"),T("Groups read","Групп прочитано"),prefs.GetString("last_scan_groups","—"));
+                MetricPair(T("Fault records","Записи ошибок"),prefs.GetString("last_scan_records","—"),T("Groups read","Групп прочитано"),prefs.GetString("last_scan_groups","—"),OpenLastScan,OpenLastScan);
                 Text(string.IsNullOrEmpty(scanTime)?T("Not scanned","Не проверен"):scanTime+" · "+(prefs.GetBoolean("last_scan_partial",false)?T("Partial","Частичная"):T("Completed","Завершена")),11,false,4);
                 if(GetSharedPreferences("bavarian_home",FileCreationMode.Private).GetBoolean("metrics",true)){
                     Section(T("Saved readings · not live","Сохранённые данные · не Live"));
-                    MetricPair(T("Battery SOC","Заряд АКБ"),LastValue("battery_soc"),T("Coolant","ОЖ"),LastValue("coolant"));
-                    MetricPair(T("DDE voltage","Напряжение DDE"),LastValue("voltage"),T("Boost · absolute","Наддув · абс."),LastValue("boost"));
+                    MetricPair(T("Battery SOC","Заряд АКБ"),LastValue("battery_soc"),T("Coolant","ОЖ"),LastValue("coolant"),()=>OpenFeature("battery_read"),()=>OpenFeature("live_engine"));
+                    MetricPair(T("DDE voltage","Напряжение DDE"),LastValue("voltage"),T("Boost · absolute","Наддув · абс."),LastValue("boost"),()=>OpenFeature("live_engine"),()=>OpenFeature("live_engine"));
                 }
                 if(Favorites().Any(id=>Features().Any(f=>f.Id==id))){Section(T("Favorites","Избранное"));foreach(var id in Favorites().Distinct().Where(id=>id!="smart_scan"&&id!="faults"&&id!="service"))FeatureRoute(id);}
             }
@@ -104,9 +105,7 @@ namespace BmwDeepObd
             else if(_tab==3)
             {
                 Section(T("Maintenance & actions","Обслуживание и операции"));
-                FeatureRoute("battery_read");FeatureRoute("cbs");
-                Route(T("Service overview","Обзор обслуживания"),T("Combined read-only check","Комплексная проверка · чтение"),()=>OpenFeature("health"));
-                FeatureRoute("mileage");
+                ServiceTiles(new[]{"battery_read","cbs","mileage","health"},new[]{5,6,2,1});
                 Section(T("Engine & transmission","Двигатель и трансмиссия"));FeatureRoute("ima");FeatureRoute("adaptations");FeatureRoute("glow");
             }
             else
@@ -334,18 +333,31 @@ namespace BmwDeepObd
             string value=p.GetString(key,"—"),time=p.GetString(key+"_time","");
             return string.IsNullOrEmpty(time)?value:value+"\n"+time;
         }
-        private void MetricPair(string label1,string value1,string label2,string value2)
+        private void OpenLastScan(){if(_opening)return;_opening=true;var intent=new Intent(this,typeof(BavarianOfflineActivity));intent.PutExtra("reports",true);intent.PutExtra("latest_scan",true);StartActivity(intent);}
+        private void ServiceTiles(string[] ids,int[] icons)
+        {
+            LinearLayout row=null;
+            for(int i=0;i<ids.Length;i++)
+            {
+                if(i%2==0){row=new LinearLayout(this){Orientation=Orientation.Horizontal};_body.AddView(row,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(8)});}
+                var feature=Features().First(x=>x.Id==ids[i]);string id=feature.Id;
+                var tile=new LinearLayout(this){Orientation=Orientation.Vertical};tile.SetPadding(Dp(14),Dp(14),Dp(14),Dp(14));tile.Background=BavarianUi.TouchSurface(this,BavarianUi.Surface,20);tile.SetMinimumHeight(Dp(118));
+                tile.AddView(BavarianUi.Symbol(this,icons[i],BavarianUi.Blue),new LinearLayout.LayoutParams(Dp(28),Dp(28)));tile.AddView(BavarianUi.Text(this,feature.Title,16,true));tile.AddView(BavarianUi.Text(this,feature.Sub,12));
+                tile.Clickable=true;tile.Focusable=true;tile.Click+=(s,e)=>OpenFeature(id);tile.ContentDescription=feature.Title;_gated.Add(tile);row.AddView(tile,new LinearLayout.LayoutParams(0,-2,1){RightMargin=i%2==0?Dp(6):0});
+            }
+        }
+        private void MetricPair(string label1,string value1,string label2,string value2,Action action1=null,Action action2=null)
         {
             var row=new LinearLayout(this){Orientation=Orientation.Horizontal};
             _body.AddView(row,new LinearLayout.LayoutParams(-1,-2){TopMargin=Dp(8)});
-            void Metric(string label,string value)
+            void Metric(string label,string value,Action action)
             {
                 var c=new LinearLayout(this){Orientation=Orientation.Vertical};c.Background=BavarianUi.Shape(this,BavarianUi.Surface);
-                c.SetPadding(Dp(10),Dp(6),Dp(10),Dp(6));c.AddView(BavarianUi.Text(this,label,12));
-                var parts=value.Split(new[]{'\n'},2);var t=BavarianUi.Text(this,parts[0],18,true);t.SetTextColor(BavarianUi.White);c.AddView(t);if(parts.Length>1)c.AddView(BavarianUi.Text(this,parts[1],11));
+                c.SetPadding(Dp(14),Dp(12),Dp(14),Dp(12));c.SetMinimumHeight(Dp(86));c.AddView(BavarianUi.Text(this,label,12));if(action!=null){c.Background=BavarianUi.TouchSurface(this,BavarianUi.Surface,20);c.Clickable=true;c.Focusable=true;c.ContentDescription=label;c.Click+=(s,e)=>action();}
+                var parts=value.Split(new[]{'\n'},2);var t=BavarianUi.Text(this,parts[0],24,true);t.SetTextColor(BavarianUi.White);c.AddView(t);if(parts.Length>1)c.AddView(BavarianUi.Text(this,parts[1],11));
                 row.AddView(c,new LinearLayout.LayoutParams(0,-2,1){RightMargin=Dp(4)});
             }
-            Metric(label1,value1);Metric(label2,value2);
+            Metric(label1,value1,action1);Metric(label2,value2,action2);
         }
         private void ModuleSummary(string module,string name)
         {
@@ -374,7 +386,7 @@ namespace BmwDeepObd
             catch(Exception){_report=T("ECU library check failed","Ошибка проверки библиотеки ECU");_ready=false;}
             if(!IsFinishing&&!IsDestroyed)UpdateLibrary();
         }
-        private void UpdateLibrary(){if(_libraryStatus!=null)_libraryStatus.Text=string.IsNullOrEmpty(_report)?T("Checking ECU library…","Проверка базы…"):_tab==0?(_ready?T("ECU library ready · 675 files","База ECU готова · 675 файлов"):T("ECU library not verified","База ECU не проверена")):_report;foreach(var b in _gated){b.Enabled=_ready;b.Alpha=_ready?1f:0.55f;}}
+        private void UpdateLibrary(){if(_libraryStatus!=null){_libraryStatus.Visibility=_tab==0&&_ready?ViewStates.Gone:ViewStates.Visible;_libraryStatus.Text=string.IsNullOrEmpty(_report)?T("Checking ECU library…","Проверка базы…"):_tab==0?(_ready?T("ECU library ready · 675 files","База ECU готова · 675 файлов"):T("ECU library not verified","База ECU не проверена")):_report;}foreach(var b in _gated){b.Enabled=_ready;b.Alpha=_ready?1f:0.55f;}}
         private UsbManager Manager=>GetSystemService(UsbService) as UsbManager;
         private string _lastConnectionState;
         private void RefreshStatus()
